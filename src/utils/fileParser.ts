@@ -1,16 +1,17 @@
 // Client-side text extraction utilities for PDF and DOCX
-import * as pdfjsLib from "pdfjs-dist";
-import mammoth from "mammoth";
-
-// Set up PDF.js worker locally to prevent external CDN dependency failure
-pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 
 /**
- * Extracts raw text from a PDF file using pdfjs-dist
+ * Extracts raw text from a PDF file using pdfjs-dist (loaded dynamically)
  * @param file The File object uploaded by the user
  * @returns A promise resolving to the extracted text
  */
 export async function extractTextFromPdf(file: File): Promise<string> {
+  // Dynamically import pdfjs-dist to optimize initial page load speed
+  const pdfjsLib = await import("pdfjs-dist");
+  
+  // Set up PDF.js worker locally to prevent external CDN dependency failure
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = async (event) => {
@@ -59,11 +60,14 @@ export async function extractTextFromPdf(file: File): Promise<string> {
 }
 
 /**
- * Extracts raw text from a DOCX file using mammoth
+ * Extracts raw text from a DOCX file using mammoth (loaded dynamically)
  * @param file The File object uploaded by the user
  * @returns A promise resolving to the extracted text
  */
 export async function extractTextFromDocx(file: File): Promise<string> {
+  // Dynamically import mammoth to optimize initial page load speed
+  const mammoth = (await import("mammoth")).default;
+
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = async (event) => {
