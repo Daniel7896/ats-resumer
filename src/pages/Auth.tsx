@@ -15,12 +15,43 @@ export const Auth: React.FC<AuthProps> = ({ setCurrentPage }) => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  
+  // ── Inline Validation State ───────────────────────────────────────────────
+  const [validationErrors, setValidationErrors] = useState<{
+    fullName?: string;
+    email?: string;
+    password?: string;
+  }>({});
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setErrorMsg(null);
     setSuccessMsg(null);
+    setValidationErrors({});
+
+    // ── Custom Validation checks (Prevents native browser tooltips) ─────────
+    const errors: { fullName?: string; email?: string; password?: string } = {};
+
+    if (isSignUp && !fullName.trim()) {
+      errors.fullName = "Please enter your Full Name.";
+    }
+    if (!email.trim()) {
+      errors.email = "Please enter your Email Address.";
+    } else if (!/\S+@\S+\.\S+/.test(email)) {
+      errors.email = "Please enter a valid Email Address (e.g. you@example.com).";
+    }
+    if (!password) {
+      errors.password = "Please enter your Password.";
+    } else if (isSignUp && password.length < 6) {
+      errors.password = "Password must be at least 6 characters long.";
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setValidationErrors(errors);
+      return;
+    }
+
+    setLoading(true);
 
     try {
       if (isSignUp) {
@@ -61,6 +92,7 @@ export const Auth: React.FC<AuthProps> = ({ setCurrentPage }) => {
       setLoading(false);
     }
   };
+
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8 min-h-[85vh] flex items-center justify-center">
@@ -168,7 +200,7 @@ export const Auth: React.FC<AuthProps> = ({ setCurrentPage }) => {
             )}
 
             {/* Auth Form */}
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={handleSubmit} className="space-y-5" noValidate>
               {isSignUp && (
                 <div className="space-y-1">
                   <label htmlFor="full-name" className="text-xs font-bold text-slate-500 uppercase tracking-wider">
@@ -182,13 +214,18 @@ export const Auth: React.FC<AuthProps> = ({ setCurrentPage }) => {
                       id="full-name"
                       name="name"
                       type="text"
-                      required
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       className="block w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-3 text-sm text-slate-950 placeholder-slate-400 focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-500 transition-all"
                       placeholder="John Doe"
                     />
                   </div>
+                  {validationErrors.fullName && (
+                    <p className="text-xs text-[#C8590D] mt-1 font-semibold flex items-center gap-1">
+                      <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" />
+                      <span>{validationErrors.fullName}</span>
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -205,13 +242,18 @@ export const Auth: React.FC<AuthProps> = ({ setCurrentPage }) => {
                     name="email"
                     type="email"
                     autoComplete="email"
-                    required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="block w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-3 text-sm text-slate-950 placeholder-slate-400 focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-500 transition-all"
                     placeholder="you@example.com"
                   />
                 </div>
+                {validationErrors.email && (
+                  <p className="text-xs text-[#C8590D] mt-1 font-semibold flex items-center gap-1">
+                    <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" />
+                    <span>{validationErrors.email}</span>
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1">
@@ -226,13 +268,18 @@ export const Auth: React.FC<AuthProps> = ({ setCurrentPage }) => {
                     id="password-field"
                     name="password"
                     type="password"
-                    required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="block w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-3 text-sm text-slate-950 placeholder-slate-400 focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-500 transition-all"
                     placeholder="••••••••"
                   />
                 </div>
+                {validationErrors.password && (
+                  <p className="text-xs text-[#C8590D] mt-1 font-semibold flex items-center gap-1">
+                    <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" />
+                    <span>{validationErrors.password}</span>
+                  </p>
+                )}
               </div>
 
               {/* Submit Button */}
@@ -253,6 +300,7 @@ export const Auth: React.FC<AuthProps> = ({ setCurrentPage }) => {
                   setIsSignUp(!isSignUp);
                   setErrorMsg(null);
                   setSuccessMsg(null);
+                  setValidationErrors({});
                 }}
                 className="text-sm font-semibold text-teal-600 hover:text-teal-700 transition-colors focus:outline-none"
               >

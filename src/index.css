@@ -1,25 +1,30 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
-
 @import "tailwindcss";
 
 
 @theme {
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --font-display: 'Outfit', sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-display: 'Lora', 'Source Serif 4', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', monospace;
   
-  --color-primary: #0d9488; /* Calm, professional teal */
+  --color-ink: #0B2E33;
+  --color-paper: #F7F5F0;
+  --color-accent: #1A7A6E;
+  --color-flag: #C8590D;
+  --color-body-text: #3D4A47;
+  
+  --color-primary: #1a7a6e;
   --color-primary-dark: #0f766e;
   --color-primary-light: #ccfbf1;
   
-  --color-slate-900: #0f172a;
-  --color-slate-800: #1e293b; /* Dark slate text */
-  --color-slate-700: #334155;
-  --color-slate-100: #f1f5f9;
+  --color-slate-900: #0b2e33;
+  --color-slate-800: #3d4a47;
+  --color-slate-700: #4a5d59;
+  --color-slate-100: #e2e8f0;
   --color-slate-50: #f8fafc;
   
-  --color-score-green: #10b981;
-  --color-score-amber: #f59e0b;
-  --color-score-red: #ef4444;
+  --color-score-green: #1a7a6e;
+  --color-score-amber: #c8590d;
+  --color-score-red: #c8590d;
 }
 
 body {

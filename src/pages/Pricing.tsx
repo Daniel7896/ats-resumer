@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { supabase } from "../supabaseClient";
+import { supabase, supabaseUrl, supabaseAnonKey, razorpayKeyId } from "../supabaseClient";
 import { Check, ArrowRight, Loader2, Award, Zap, ShieldCheck } from "lucide-react";
 
 interface PlanLimit {
@@ -76,16 +76,16 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
       }
 
       // Check if we should use mock payment flow (DEV environment only and no Key ID configured)
-      const useMockFlow = import.meta.env.DEV && !import.meta.env.VITE_RAZORPAY_KEY_ID;
+      const useMockFlow = import.meta.env.DEV && !razorpayKeyId;
 
       // 1. Create the order via create-razorpay-order Edge Function
-      const createOrderUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-razorpay-order`;
+      const createOrderUrl = `${supabaseUrl}/functions/v1/create-razorpay-order`;
       const orderRes = await fetch(createOrderUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${session.access_token}`,
-          "apikey": import.meta.env.VITE_SUPABASE_ANON_KEY
+          "apikey": supabaseAnonKey
         },
         body: JSON.stringify({ plan: planName, mock: useMockFlow })
       });
@@ -117,13 +117,13 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
         }
 
         // Call verify-payment Edge Function with mock details
-        const verifyUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/verify-payment`;
+        const verifyUrl = `${supabaseUrl}/functions/v1/verify-payment`;
         const verifyRes = await fetch(verifyUrl, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             "Authorization": `Bearer ${session.access_token}`,
-            "apikey": import.meta.env.VITE_SUPABASE_ANON_KEY
+            "apikey": supabaseAnonKey
           },
           body: JSON.stringify({
             razorpay_order_id: orderData.id,
@@ -156,7 +156,7 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
       }
 
       const options = {
-        key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+        key: razorpayKeyId,
         amount: orderData.amount,
         currency: orderData.currency,
         name: "ATS Resumer",
@@ -165,13 +165,13 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
         handler: async function (response: any) {
           try {
             setUpdatingPlan(planName);
-            const verifyUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/verify-payment`;
+            const verifyUrl = `${supabaseUrl}/functions/v1/verify-payment`;
             const verifyRes = await fetch(verifyUrl, {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
                 "Authorization": `Bearer ${session.access_token}`,
-                "apikey": import.meta.env.VITE_SUPABASE_ANON_KEY
+                "apikey": supabaseAnonKey
               },
               body: JSON.stringify({
                 razorpay_order_id: response.razorpay_order_id,
