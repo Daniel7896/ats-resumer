@@ -10,6 +10,7 @@ import { Pricing } from "./pages/Pricing";
 import { Welcome } from "./pages/Welcome";
 import { Loader2, AlertTriangle } from "lucide-react";
 import { isSupabaseConfigured } from "./supabaseClient";
+import { SpeedInsights } from "@vercel/speed-insights/react";
 
 type Page = "landing" | "auth" | "dashboard" | "results" | "history" | "pricing" | "welcome";
 
@@ -138,6 +139,7 @@ export default function App() {
   return (
     <AuthProvider>
       <AppContent />
+      <SpeedInsights />
     </AuthProvider>
   );
 }
