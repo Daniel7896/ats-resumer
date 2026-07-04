@@ -88,6 +88,12 @@ const AppContent: React.FC = () => {
     }
   }, [user, loading, currentPage]);
 
+  // Reset scroll lock on page change
+  useEffect(() => {
+    document.body.style.overflow = "";
+    document.documentElement.style.overflow = "";
+  }, [currentPage]);
+
   if (loading) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-slate-50">

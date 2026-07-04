@@ -57,6 +57,12 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
     };
 
     fetchPlanLimits();
+
+    // Cleanup: restore scroll properties if component unmounts
+    return () => {
+      document.body.style.overflow = "";
+      document.documentElement.style.overflow = "";
+    };
   }, []);
 
   const handlePlanUpgrade = async (planName: string) => {
@@ -207,6 +213,13 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
         },
         theme: {
           color: "#0d9488"
+        },
+        modal: {
+          ondismiss: function () {
+            setUpdatingPlan(null);
+            document.body.style.overflow = "";
+            document.documentElement.style.overflow = "";
+          }
         }
       };
 
