@@ -303,6 +303,9 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
                   <span className="font-display text-5xl font-black">₹{p.price}</span>
                   <span className="ml-1 text-sm font-semibold text-slate-400">/month</span>
                 </div>
+                {p.price > 0 && (
+                  <p className="-mt-1 text-xs text-slate-400">One-time payment for 30 days. No auto-renewal.</p>
+                )}
 
                 <p className="text-sm text-slate-500">
                   {p.plan === "free" && "Perfect for testing compatibility and quick edits."}

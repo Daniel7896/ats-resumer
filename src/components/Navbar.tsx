@@ -16,6 +16,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) =
     setMobileMenuOpen(false);
   };
 
+  const planExpiryLabel =
+    profile && profile.plan !== "free" && profile.plan_expires_at
+      ? `Active until ${new Date(profile.plan_expires_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`
+      : null;
+
   const getPlanBadgeStyles = (plan: string = "free") => {
     switch (plan.toLowerCase()) {
       case "premium":
@@ -132,7 +137,10 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) =
                 )}
 
                 {/* Plan Badge */}
-                <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider ${getPlanBadgeStyles(profile?.plan)}`}>
+                <span
+                  title={planExpiryLabel ?? undefined}
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider ${getPlanBadgeStyles(profile?.plan)}`}
+                >
                   {profile?.plan || "Free"}
                 </span>
 
@@ -205,6 +213,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) =
                 <div className="px-3 py-1 text-sm font-medium text-slate-500">
                   Plan: <span className="font-bold text-teal-600 uppercase">{profile?.plan || "Free"}</span>
                 </div>
+                {planExpiryLabel && (
+                  <div className="px-3 py-1 text-xs text-slate-500">{planExpiryLabel}</div>
+                )}
                 {usage && (
                   <div className="px-3 py-1.5 text-xs text-slate-500">
                     Usage: {usage.monthly_analyses === null ? "Unlimited" : `${usage.analyses_count} of ${usage.monthly_analyses} used`}

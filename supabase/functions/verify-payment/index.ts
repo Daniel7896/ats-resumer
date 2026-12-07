@@ -90,6 +90,20 @@ serve(async (req) => {
       });
     }
 
+    // Idempotency: a payment that was already verified must not extend the plan
+    // again if the same order/payment/signature is replayed.
+    if (paymentLog.status === "paid") {
+      const { data: prof } = await supabaseAdmin
+        .from("profiles")
+        .select("plan, plan_expires_at")
+        .eq("id", user.id)
+        .single();
+      return new Response(
+        JSON.stringify({ success: true, plan: prof?.plan ?? paymentLog.plan, plan_expires_at: prof?.plan_expires_at ?? null, already_verified: true }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     // Real Signature Verification
     const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET");
     if (!keySecret) {
@@ -147,19 +161,39 @@ serve(async (req) => {
       throw updateError;
     }
 
-    // CRITICAL SECURITY NOTE: This is one of the ONLY two server-side, service_role write paths
-    // to profiles.plan (the other is the zero-price/free downgrade path in create-razorpay-order).
+    // CRITICAL SECURITY NOTE: profiles.plan is written only server-side with service_role:
+    // here, the zero-price/free path in create-razorpay-order, and the expired-plan
+    // downgrade in analyze-resume.
     // These must remain server-side and authenticated. Never add a third write path or move them client-side.
+    // Each payment buys one 30-day period. Renewing the same plan early extends
+    // from the current expiry; a new or changed plan starts from now.
+    const PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
+    const { data: currentProfile } = await supabaseAdmin
+      .from("profiles")
+      .select("plan, plan_expires_at")
+      .eq("id", paymentLog.user_id)
+      .single();
+
+    let periodStart = Date.now();
+    if (
+      currentProfile?.plan === paymentLog.plan &&
+      currentProfile?.plan_expires_at &&
+      new Date(currentProfile.plan_expires_at).getTime() > periodStart
+    ) {
+      periodStart = new Date(currentProfile.plan_expires_at).getTime();
+    }
+    const planExpiresAt = new Date(periodStart + PERIOD_MS).toISOString();
+
     const { error: profileError } = await supabaseAdmin
       .from("profiles")
-      .update({ plan: paymentLog.plan })
+      .update({ plan: paymentLog.plan, plan_expires_at: planExpiresAt })
       .eq("id", paymentLog.user_id);
 
     if (profileError) {
       throw profileError;
     }
 
-    return new Response(JSON.stringify({ success: true, plan: paymentLog.plan }), {
+    return new Response(JSON.stringify({ success: true, plan: paymentLog.plan, plan_expires_at: planExpiresAt }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
 

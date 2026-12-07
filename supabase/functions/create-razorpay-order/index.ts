@@ -72,12 +72,12 @@ serve(async (req) => {
 
     // Direct transition to zero-price plan (e.g. downgrading/resetting to free)
     if (planInfo.price === 0) {
-      // CRITICAL SECURITY NOTE: This is one of the ONLY two server-side, service_role write paths
-      // to profiles.plan (the other is inside verify-payment).
+      // CRITICAL SECURITY NOTE: profiles.plan is written only server-side with service_role
+      // (here, verify-payment, and the expired-plan downgrade in analyze-resume).
       // These must remain server-side and authenticated. Never add a third write path or move them client-side.
       const { error: profileError } = await supabaseAdmin
         .from("profiles")
-        .update({ plan: plan })
+        .update({ plan: plan, plan_expires_at: null })
         .eq("id", user.id);
 
       if (profileError) {

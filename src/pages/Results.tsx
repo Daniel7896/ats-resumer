@@ -4,6 +4,7 @@ import {
   Edit3, Eye, CheckCircle, AlertTriangle, TrendingUp,
   Award, Target, BookOpen,
 } from "lucide-react";
+import { normalizeResume, renderMarkdown, escapeHtml } from "../utils/resumeMarkdown";
 
 interface AnalysisResult {
   ats_score: number;
@@ -21,82 +22,6 @@ interface AnalysisResult {
 interface ResultsProps {
   result: AnalysisResult | null;
   setCurrentPage: (page: any) => void;
-}
-
-/* ─── Markdown normaliser ──────────────────────────────────────────────────── */
-function normalizeResume(raw: string): string {
-  return raw
-    // ── Step 1: convert escape sequences to real characters ──────────────────
-    .replace(/\\n/g, "\n")
-    .replace(/\\t/g, "\t")
-
-    // ── Step 2: defensive split — insert \n\n before any ## heading or \n
-    //    before any * bullet that Gemini placed inline without a newline.
-    //    Uses zero-width lookbehind so heading chars are NOT consumed.
-    //
-    //    Rule A: insert blank line before the START of a heading (#, ##, ###)
-    //    Lookbehind [^\n#] ensures we match only once (before the first #)
-    //    and never trigger between the # chars of ## or ###.
-    .replace(/(?<=[^\n#])(?=#{1,3} )/g, "\n\n")
-    //    Rule B: insert newline before '* ' bullet following non-newline non-* text
-    .replace(/(?<=[^\n*])(?=\* )/g, "\n")
-
-    // ── Step 3: normalise * bullets at start of line to - ────────────────────
-    .replace(/^\* /gm, "- ")
-
-    // ── Step 4: collapse excess blank lines ──────────────────────────────────
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
-
-
-/* ─── Markdown → HTML ──────────────────────────────────────────────────────── */
-function renderMarkdown(raw: string): string {
-  let md = normalizeResume(raw);
-
-  // Escape HTML entities first
-  md = md
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-
-  // Headings (must come before bold to avoid double-processing)
-  md = md.replace(/^# (.+)$/gm,
-    '<h1 class="resume-h1">$1</h1>');
-  md = md.replace(/^## (.+)$/gm,
-    '<h2 class="resume-h2">$1</h2>');
-  md = md.replace(/^### (.+)$/gm,
-    '<h3 class="resume-h3">$1</h3>');
-
-  // Bold
-  md = md.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
-  // Italic
-  md = md.replace(/\*(.+?)\*/g, "<em>$1</em>");
-
-  // Bullet lines → <li>
-  md = md.replace(/^[-•]\s+(.+)$/gm,
-    '<li class="resume-li">$1</li>');
-
-  // Wrap consecutive <li> blocks in <ul>
-  md = md.replace(/(<li[^>]*>.*<\/li>\n?)+/gs, (block) =>
-    `<ul class="resume-ul">${block}</ul>`
-  );
-
-  // Remaining non-empty lines that aren't HTML tags → <p>
-  const lines = md.split("\n");
-  const out: string[] = [];
-  for (const line of lines) {
-    const t = line.trim();
-    if (!t) { out.push(""); continue; }
-    if (/^<(h[1-6]|ul|li|p|div|strong|em|br)/.test(t)) {
-      out.push(t);
-    } else {
-      out.push(`<p class="resume-p">${t}</p>`);
-    }
-  }
-
-  return out.join("\n");
 }
 
 /* ─── Score ring ────────────────────────────────────────────────────────────── */
@@ -168,21 +93,34 @@ export const Results: React.FC<ResultsProps> = ({ result, setCurrentPage }) => {
     );
   }
 
+  return <ResultsView result={result} setCurrentPage={setCurrentPage} />;
+};
+
+const ResultsView: React.FC<{ result: AnalysisResult; setCurrentPage: ResultsProps["setCurrentPage"] }> = ({ result, setCurrentPage }) => {
+
   const [activeTab, setActiveTab] = useState<"edit" | "preview">("preview");
   const [editedResume, setEditedResume] = useState(() => normalizeResume(result.rewritten_resume));
   const [copied, setCopied] = useState(false);
 
+  const baseName = (result.resume_filename || "resume").replace(/\.[^.]+$/, "");
+
   const handleCopy = () => {
-    navigator.clipboard.writeText(editedResume);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    navigator.clipboard.writeText(editedResume).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      },
+      (err) => console.error("Clipboard write failed:", err),
+    );
   };
 
   const downloadMd = () => {
     const el = document.createElement("a");
-    el.href = URL.createObjectURL(new Blob([editedResume], { type: "text/plain;charset=utf-8" }));
-    el.download = `${result.resume_filename.split(".")[0]}_tailored.md`;
+    const url = URL.createObjectURL(new Blob([editedResume], { type: "text/plain;charset=utf-8" }));
+    el.href = url;
+    el.download = `${baseName}_tailored.md`;
     document.body.appendChild(el); el.click(); document.body.removeChild(el);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handlePrint = () => {
@@ -190,7 +128,7 @@ export const Results: React.FC<ResultsProps> = ({ result, setCurrentPage }) => {
     if (!w) return;
     w.document.write(`<!DOCTYPE html><html><head>
       <meta charset="utf-8">
-      <title>${result.resume_filename.split(".")[0]}_tailored</title>
+      <title>${escapeHtml(baseName)}_tailored</title>
       <style>
         *{box-sizing:border-box;margin:0;padding:0}
         body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1e293b;padding:40px;max-width:800px;margin:0 auto;font-size:12px;line-height:1.6}
