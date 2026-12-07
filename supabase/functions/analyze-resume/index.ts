@@ -54,14 +54,30 @@ serve(async (req) => {
     // 1. Fetch user profile to get their subscription plan
     const { data: profile, error: profileError } = await supabaseAdmin
       .from("profiles")
-      .select("plan")
+      .select("plan, plan_expires_at")
       .eq("id", userId)
       .single();
 
     if (profileError) {
       console.error("Profile fetch error:", profileError);
     }
-    const userPlan = profile?.plan || "free";
+    let userPlan = profile?.plan || "free";
+
+    // Paid plans last one billing period. Downgrade lapsed plans to free.
+    if (
+      userPlan !== "free" &&
+      profile?.plan_expires_at &&
+      new Date(profile.plan_expires_at).getTime() < Date.now()
+    ) {
+      userPlan = "free";
+      const { error: downgradeError } = await supabaseAdmin
+        .from("profiles")
+        .update({ plan: "free", plan_expires_at: null })
+        .eq("id", userId);
+      if (downgradeError) {
+        console.error("Error downgrading expired plan:", downgradeError);
+      }
+    }
 
     // 2. Fetch limits for this plan
     const { data: planLimits, error: limitError } = await supabaseAdmin
@@ -75,54 +91,10 @@ serve(async (req) => {
     }
     const limit = planLimits ? planLimits.monthly_analyses : 5; // Fallback to 5 for free
 
-    // 3. Fetch/create usage tracker for this month
     const now = new Date();
     const monthYear = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
 
-    let { data: usage, error: usageError } = await supabaseAdmin
-      .from("usage_tracking")
-      .select("analyses_count")
-      .eq("user_id", userId)
-      .eq("month_year", monthYear)
-      .maybeSingle();
-
-    if (usageError) {
-      console.error("Usage tracking fetch error:", usageError);
-    }
-
-    if (!usage) {
-      const { data: newUsage, error: createUsageError } = await supabaseAdmin
-        .from("usage_tracking")
-        .insert({ user_id: userId, month_year: monthYear, analyses_count: 0 })
-        .select("analyses_count")
-        .single();
-
-      if (createUsageError) {
-        console.error("Creating month tracker error:", createUsageError);
-      }
-      usage = newUsage || { analyses_count: 0 };
-    }
-
-    const currentCount = usage?.analyses_count || 0;
-
-    // 4. Enforce quota limits
-    if (limit !== null && currentCount >= limit) {
-      return new Response(
-        JSON.stringify({
-          error: "Quota Exceeded",
-          code: "LIMIT_EXCEEDED",
-          message: `You have used ${currentCount} of your ${limit} monthly analyses. Please upgrade your plan.`,
-          limit,
-          currentCount,
-        }),
-        {
-          status: 403,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
-      );
-    }
-
-    // 5. Parse request body
+    // 3. Parse and validate the request body before using any quota
     const { resume_text, job_description, resume_filename } = await req.json();
 
     if (!resume_text || !job_description) {
@@ -140,6 +112,51 @@ serve(async (req) => {
       });
     }
 
+    // 4. Atomically reserve one analysis against the monthly quota.
+    // Returns NULL when the user is already at their limit.
+    const { data: newCount, error: reserveError } = await supabaseAdmin.rpc("consume_analysis", {
+      p_user_id: userId,
+      p_month_year: monthYear,
+      p_limit: limit,
+    });
+
+    if (reserveError) {
+      console.error("Usage reservation error:", reserveError);
+      return new Response(JSON.stringify({ error: "Could not check your usage quota. Please try again." }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (newCount === null) {
+      return new Response(
+        JSON.stringify({
+          error: "Quota Exceeded",
+          code: "LIMIT_EXCEEDED",
+          message: `You have used all ${limit} of your monthly analyses. Please upgrade your plan.`,
+          limit,
+          currentCount: limit,
+        }),
+        {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
+    }
+
+    // Give the reserved analysis back if anything below fails.
+    let reserved = true;
+    const refund = async () => {
+      if (!reserved) return;
+      reserved = false;
+      const { error } = await supabaseAdmin.rpc("refund_analysis", {
+        p_user_id: userId,
+        p_month_year: monthYear,
+      });
+      if (error) console.error("Usage refund error:", error);
+    };
+
+    try {
     // 6. Call Gemini API
     const geminiApiKey = Deno.env.get("GEMINI_API_KEY");
     if (!geminiApiKey) {
@@ -149,7 +166,7 @@ serve(async (req) => {
       });
     }
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`;
+    const geminiUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 
     const promptText = `
 You are an expert ATS (Applicant Tracking System) analyst with 10+ years experience evaluating resumes at FAANG-tier companies. You are also a professional resume writer.
@@ -272,7 +289,11 @@ CRITICAL FORMATTING RULES — you MUST follow these exactly:
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        // Header instead of ?key= so the key never shows up in URL logs.
+        "x-goog-api-key": geminiApiKey,
       },
+      // Fail cleanly instead of hanging until the platform kills the function.
+      signal: AbortSignal.timeout(90_000),
       body: JSON.stringify({
         contents: [{
           parts: [{ text: promptText }]
@@ -402,19 +423,8 @@ CRITICAL FORMATTING RULES — you MUST follow these exactly:
       }
     }
 
-    // 7. Increment usage_tracking.analyses_count
-    const { error: incrementError } = await supabaseAdmin
-      .from("usage_tracking")
-      .update({
-        analyses_count: currentCount + 1,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("user_id", userId)
-      .eq("month_year", monthYear);
-
-    if (incrementError) {
-      console.error("Error incrementing usage counter:", incrementError);
-    }
+    // Success: the reserved analysis is now used for good.
+    reserved = false;
 
     // 8. Store result in resume_history
     const { error: historyError } = await supabaseAdmin
@@ -427,6 +437,7 @@ CRITICAL FORMATTING RULES — you MUST follow these exactly:
         matched_keywords: parsedResult.matched_keywords,
         missing_keywords: parsedResult.missing_keywords,
         rewritten_resume: parsedResult.rewritten_resume,
+        section_feedback: parsedResult.section_feedback,
       });
 
     if (historyError) {
@@ -437,7 +448,7 @@ CRITICAL FORMATTING RULES — you MUST follow these exactly:
     return new Response(
       JSON.stringify({
         ...parsedResult,
-        remaining_quota: limit !== null ? limit - (currentCount + 1) : null,
+        remaining_quota: limit !== null ? Math.max(0, limit - newCount) : null,
         max_quota: limit,
       }),
       {
@@ -446,6 +457,10 @@ CRITICAL FORMATTING RULES — you MUST follow these exactly:
       }
     );
 
+    } finally {
+      // Runs on every early return or throw after the reservation.
+      await refund();
+    }
   } catch (err: any) {
     console.error("Server function error:", err);
     return new Response(JSON.stringify({ error: err.message || "Internal server error" }), {

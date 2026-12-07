@@ -7,6 +7,7 @@ interface UserProfile {
   id: string;
   full_name: string;
   plan: string;
+  plan_expires_at?: string | null;
   created_at: string;
 }
 
@@ -48,7 +49,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.error("Error fetching user profile:", error);
         return null;
       }
-      return data as UserProfile;
+      const prof = data as UserProfile;
+      // Paid plans last one billing period. Once it lapses, treat the account as
+      // free in the UI; the analyze-resume function also downgrades it server-side.
+      if (prof.plan !== "free" && prof.plan_expires_at && new Date(prof.plan_expires_at) < new Date()) {
+        return { ...prof, plan: "free", plan_expires_at: null };
+      }
+      return prof;
     } catch (err) {
       console.error("Profile query error:", err);
       return null;

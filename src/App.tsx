@@ -9,7 +9,7 @@ import { History } from "./pages/History";
 import { Pricing } from "./pages/Pricing";
 import { Welcome } from "./pages/Welcome";
 import { Loader2, AlertTriangle } from "lucide-react";
-import { isSupabaseConfigured } from "./supabaseClient";
+import { isSupabaseConfigured, isServiceRoleKey } from "./supabaseClient";
 
 type Page = "landing" | "auth" | "dashboard" | "results" | "history" | "pricing" | "welcome";
 
@@ -55,6 +55,22 @@ VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5c...`}
     </div>
   );
 };
+
+const ServiceKeyWarning: React.FC = () => (
+  <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-12">
+    <div className="max-w-md w-full space-y-4 rounded-3xl border border-rose-200 bg-white p-8 text-center shadow-xl">
+      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 text-rose-600">
+        <AlertTriangle className="h-7 w-7" />
+      </div>
+      <h2 className="font-display text-2xl font-black text-slate-900">Unsafe Supabase key</h2>
+      <p className="text-sm leading-relaxed text-slate-500">
+        This site was built with a <code>service_role</code> key in <code>VITE_SUPABASE_ANON_KEY</code>.
+        That key would give every visitor full database access, so the app will not start.
+        Set the <strong>anon public</strong> key instead, rotate the service_role key, and redeploy.
+      </p>
+    </div>
+  </div>
+);
 
 const AppContent: React.FC = () => {
   const { user, loading } = useAuth();
@@ -137,6 +153,10 @@ const AppContent: React.FC = () => {
 };
 
 export default function App() {
+  if (isServiceRoleKey) {
+    return <ServiceKeyWarning />;
+  }
+
   if (!isSupabaseConfigured) {
     return <SupabaseWarning />;
   }
