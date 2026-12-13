@@ -7,7 +7,7 @@ interface WelcomeProps {
 }
 
 export const Welcome: React.FC<WelcomeProps> = ({ setCurrentPage }) => {
-  const { user, profile } = useAuth();
+  const { user, profile, credits } = useAuth();
   
   const displayName = profile?.full_name || user?.user_metadata?.full_name || "there";
 
@@ -99,7 +99,7 @@ export const Welcome: React.FC<WelcomeProps> = ({ setCurrentPage }) => {
           <div className="space-y-1">
             <h4 className="text-xs font-bold text-slate-700">Quick Pro-Tip:</h4>
             <p className="text-[11px] text-slate-500 leading-normal">
-              You have <strong>5 free monthly analyses</strong>. When matching a resume, use a specific job description rather than a generic one for the highest accuracy.
+              You have <strong>{credits ?? 0} free credit{credits === 1 ? "" : "s"}</strong>, and each analysis uses one. When matching a resume, use a specific job description rather than a generic one for the highest accuracy.
             </p>
           </div>
         </div>

@@ -11,15 +11,26 @@ A signed-in user uploads a PDF or DOCX resume and pastes a job description. The 
 
 Every report is saved to the user's History, which can be searched and reopened.
 
-## Plans
+## Pricing: credit packs
 
-| Plan     | Analyses per month | Price             |
-|----------|--------------------|-------------------|
-| Free     | 5                  | ₹0                |
-| Standard | 25                 | ₹299 for 30 days  |
-| Premium  | 50                 | ₹599 for 30 days  |
+One analysis uses one credit. Credits are bought once and never expire. There is no subscription.
 
-Payments go through Razorpay. Each payment activates the plan for 30 days. Paying again for the same plan before it ends adds 30 days to the end date. When a plan lapses the account returns to Free.
+| Pack           | Credits | Price |
+|----------------|---------|-------|
+| Free on signup | 3       | ₹0    |
+| Starter        | 10      | ₹99   |
+| Pro            | 40      | ₹249  |
+
+Prices and pack sizes live in the `credit_packs` table, and the signup bonus in the `signup_credits` row of `credit_settings`. Change them there; the Pricing page and the payment functions both read from those tables, and the browser never sends a price.
+
+How credits move:
+
+- `analyze-resume` takes one credit with `consume_credit()` before calling Gemini. The `UPDATE ... WHERE credits > 0` is atomic, so parallel requests can't overspend. If the analysis fails for any reason the credit is given back with `refund_credit()`.
+- `verify-payment` checks the Razorpay signature (HMAC-SHA256, constant-time compare), then calls `complete_credit_purchase()`, which locks the order row, marks it paid and adds the pack's credits in one transaction. Replaying the same payment adds nothing.
+- Every change is written to `credit_transactions` (signup bonus, purchase, analysis, refund, migration, adjustment) together with the balance after it. Users can read their own rows; only the edge functions can write.
+- To give someone credits by hand, run `select grant_credits('<user id>', 5, 'adjustment', null, 'reason');` in the SQL editor.
+
+Accounts that existed before the switch kept their unused scans for the current month as credits (or got the signup bonus, whichever was larger).
 
 ## Stack
 
@@ -31,14 +42,14 @@ Payments go through Razorpay. Each payment activates the plan for 30 days. Payin
 ```
 src/
   pages/            Landing, Auth, Welcome, Dashboard, Results, History, Pricing
-  context/          AuthContext (session, profile, monthly usage)
+  context/          AuthContext (session, profile, credit balance)
   utils/            fileParser (PDF/DOCX to text), resumeMarkdown (normalise + render)
 supabase/
-  migrations/       schema, RLS policies, quota functions
+  migrations/       schema, RLS policies, credit functions
   functions/
-    analyze-resume          quota check, Gemini call, score correction, saves history
-    create-razorpay-order   creates an order from the server-side price
-    verify-payment          checks the Razorpay signature, activates the plan
+    analyze-resume          takes a credit, Gemini call, score correction, saves history
+    create-razorpay-order   creates an order for a credit pack at its server-side price
+    verify-payment          checks the Razorpay signature, adds the credits
 tests/              unit tests (node:test)
 ```
 
