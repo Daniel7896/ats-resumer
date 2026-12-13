@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../supabaseClient";
-import { FileText, Calendar, Trash2, ChevronRight, Loader2, RefreshCw } from "lucide-react";
+import { FileText, Calendar, Trash2, ChevronRight, Loader2, RefreshCw, Search } from "lucide-react";
 
 interface HistoryRecord {
   id: string;
@@ -11,8 +11,11 @@ interface HistoryRecord {
   matched_keywords: string[];
   missing_keywords: string[];
   rewritten_resume: string;
+  section_feedback?: { summary?: string; experience?: string; skills?: string } | null;
   created_at: string;
 }
+
+const FEEDBACK_FALLBACK = "Detailed feedback was not saved for this older report. Run a new analysis to get section feedback.";
 
 interface HistoryProps {
   setCurrentPage: (page: any) => void;
@@ -24,6 +27,14 @@ export const History: React.FC<HistoryProps> = ({ setCurrentPage, setAnalysisRes
   const [historyList, setHistoryList] = useState<HistoryRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+
+  const q = query.trim().toLowerCase();
+  const visibleHistory = q
+    ? historyList.filter((item) =>
+        item.resume_filename.toLowerCase().includes(q) ||
+        item.job_description.toLowerCase().includes(q))
+    : historyList;
 
   const fetchHistory = async () => {
     if (!user) return;
@@ -59,7 +70,7 @@ export const History: React.FC<HistoryProps> = ({ setCurrentPage, setAnalysisRes
         .eq("id", id);
 
       if (error) throw error;
-      setHistoryList(historyList.filter(item => item.id !== id));
+      setHistoryList((prev) => prev.filter((item) => item.id !== id));
     } catch (err) {
       console.error("Failed to delete record:", err);
     } finally {
@@ -73,9 +84,9 @@ export const History: React.FC<HistoryProps> = ({ setCurrentPage, setAnalysisRes
       matched_keywords: record.matched_keywords,
       missing_keywords: record.missing_keywords,
       section_feedback: {
-        summary: "Loaded from history record.",
-        experience: "Loaded from history record.",
-        skills: "Loaded from history record."
+        summary: record.section_feedback?.summary || FEEDBACK_FALLBACK,
+        experience: record.section_feedback?.experience || FEEDBACK_FALLBACK,
+        skills: record.section_feedback?.skills || FEEDBACK_FALLBACK,
       },
       rewritten_resume: record.rewritten_resume,
       resume_filename: record.resume_filename,
@@ -153,7 +164,21 @@ export const History: React.FC<HistoryProps> = ({ setCurrentPage, setAnalysisRes
         </div>
       ) : (
         <div className="space-y-4">
-          {historyList.map((item) => (
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by file name or job description"
+              aria-label="Search history"
+              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-700 shadow-sm focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-100"
+            />
+          </div>
+          {visibleHistory.length === 0 && (
+            <p className="py-8 text-center text-sm text-slate-500">No reports match "{query}".</p>
+          )}
+          {visibleHistory.map((item) => (
             <div
               key={item.id}
               onClick={() => handleOpenReport(item)}

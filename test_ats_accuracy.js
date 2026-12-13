@@ -1,7 +1,7 @@
 /**
  * ATS Score Accuracy Test — via Deployed Supabase Edge Function
  * ─────────────────────────────────────────────────────────────────────────────
- * Uses the Supabase service-role key to sign in as a test user, then calls
+ * Uses the Supabase anon public key to sign in as a test user, then calls
  * the deployed "analyze-resume" edge function. No local Gemini key needed —
  * it stays safely in Supabase secrets.
  *
@@ -22,7 +22,7 @@ const ev = (name) => {
 };
 
 const SUPABASE_URL = ev("VITE_SUPABASE_URL");
-const SERVICE_KEY  = ev("VITE_SUPABASE_ANON_KEY"); // stored as anon but is service role
+const ANON_KEY     = ev("VITE_SUPABASE_ANON_KEY"); // anon public key: the test signs in as a normal user
 
 // ─── CLI args ─────────────────────────────────────────────────────────────────
 const arg = (flag) => {
@@ -33,7 +33,7 @@ const arg = (flag) => {
 const EMAIL    = arg("email")    || process.env.TEST_EMAIL;
 const PASSWORD = arg("password") || process.env.TEST_PASSWORD;
 
-if (!SUPABASE_URL || !SERVICE_KEY) {
+if (!SUPABASE_URL || !ANON_KEY) {
   console.error("❌  VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY missing from .env");
   process.exit(1);
 }
@@ -78,8 +78,8 @@ async function signIn() {
     method: "POST",
     headers: {
       "Content-Type":  "application/json",
-      "apikey":        SERVICE_KEY,
-      "Authorization": `Bearer ${SERVICE_KEY}`,
+      "apikey":        ANON_KEY,
+      "Authorization": `Bearer ${ANON_KEY}`,
     },
     body: JSON.stringify({ email: EMAIL, password: PASSWORD }),
   });
@@ -98,7 +98,7 @@ async function analyzeResume(token, resumeText, jobDescription) {
     headers: {
       "Content-Type":  "application/json",
       "Authorization": `Bearer ${token}`,
-      "apikey":        SERVICE_KEY,
+      "apikey":        ANON_KEY,
     },
     body: JSON.stringify({
       resume_text:     resumeText,

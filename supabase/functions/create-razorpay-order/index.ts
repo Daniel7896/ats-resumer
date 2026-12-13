@@ -47,60 +47,39 @@ serve(async (req) => {
       });
     }
 
-    const { plan, mock = false } = await req.json();
+    const { pack_id, mock = false } = await req.json();
 
-    if (!plan) {
-      return new Response(JSON.stringify({ error: "Missing plan parameter" }), {
+    if (!pack_id || typeof pack_id !== "string") {
+      return new Response(JSON.stringify({ error: "Missing pack_id parameter" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    // Lookup plan details from DB (never trust price from frontend)
-    const { data: planInfo, error: planError } = await supabaseAdmin
-      .from("plan_limits")
-      .select("price")
-      .eq("plan", plan)
+    // Look up the pack from the DB (never trust price or credits from the frontend)
+    const { data: pack, error: packError } = await supabaseAdmin
+      .from("credit_packs")
+      .select("id, name, credits, price")
+      .eq("id", pack_id)
+      .eq("active", true)
       .single();
 
-    if (planError || !planInfo) {
-      return new Response(JSON.stringify({ error: `Invalid plan or price not found: ${planError?.message || ""}` }), {
+    if (packError || !pack) {
+      return new Response(JSON.stringify({ error: "This credit pack is not available." }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    // Direct transition to zero-price plan (e.g. downgrading/resetting to free)
-    if (planInfo.price === 0) {
-      // CRITICAL SECURITY NOTE: This is one of the ONLY two server-side, service_role write paths
-      // to profiles.plan (the other is inside verify-payment).
-      // These must remain server-side and authenticated. Never add a third write path or move them client-side.
-      const { error: profileError } = await supabaseAdmin
-        .from("profiles")
-        .update({ plan: plan })
-        .eq("id", user.id);
-
-      if (profileError) {
-        throw profileError;
-      }
-
-      // Log the transition in payments
-      await supabaseAdmin.from("payments").insert({
-        user_id: user.id,
-        razorpay_order_id: `free_reset_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        plan,
-        amount: 0,
-        status: "paid"
-      });
-
-      return new Response(JSON.stringify({
-        success: true,
-        plan,
-        zeroPrice: true
-      }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" }
-      });
-    }
+    const price = Number(pack.price);
+    const amountPaise = Math.round(price * 100);
+    const paymentRow = {
+      user_id: user.id,
+      pack_id: pack.id,
+      credits: pack.credits,
+      amount: price,
+      status: "created",
+    };
 
     const isDev = Deno.env.get("ENVIRONMENT") === "development";
     const keyId = Deno.env.get("RAZORPAY_KEY_ID");
@@ -123,11 +102,8 @@ serve(async (req) => {
       
       // Log the mock order creation in the payments table
       const { error: dbError } = await supabaseAdmin.from("payments").insert({
-        user_id: user.id,
+        ...paymentRow,
         razorpay_order_id: mockOrderId,
-        plan,
-        amount: planInfo.price,
-        status: "created"
       });
 
       if (dbError) {
@@ -136,8 +112,10 @@ serve(async (req) => {
 
       return new Response(JSON.stringify({
         id: mockOrderId,
-        amount: planInfo.price * 100,
+        amount: amountPaise,
         currency: "INR",
+        credits: pack.credits,
+        pack_name: pack.name,
         mock: true
       }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" }
@@ -153,15 +131,16 @@ serve(async (req) => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        amount: planInfo.price * 100,
+        amount: amountPaise,
         currency: "INR",
-        receipt: `receipt_${user.id.substring(0, 8)}_${Date.now()}`
+        receipt: `rcpt_${user.id.substring(0, 8)}_${Date.now()}`,
+        notes: { user_id: user.id, pack_id: pack.id, credits: String(pack.credits) },
       })
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      return new Response(JSON.stringify({ error: `Razorpay API error: ${errorText}` }), {
+      console.error("Razorpay order error:", await response.text());
+      return new Response(JSON.stringify({ error: "Could not start the payment. Please try again." }), {
         status: 502,
         headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
@@ -171,11 +150,8 @@ serve(async (req) => {
 
     // Log real order creation in the payments table
     const { error: dbError } = await supabaseAdmin.from("payments").insert({
-      user_id: user.id,
+      ...paymentRow,
       razorpay_order_id: order.id,
-      plan,
-      amount: planInfo.price,
-      status: "created"
     });
 
     if (dbError) {
@@ -186,6 +162,8 @@ serve(async (req) => {
       id: order.id,
       amount: order.amount,
       currency: order.currency,
+      credits: pack.credits,
+      pack_name: pack.name,
       mock: false
     }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" }

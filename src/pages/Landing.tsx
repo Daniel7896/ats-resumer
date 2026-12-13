@@ -291,9 +291,9 @@ export const Landing: React.FC<LandingProps> = ({ setCurrentPage }) => {
             {/* Security Card 3 */}
             <div className="bg-[#FBFBFA] border border-[#0B2E33]/15 p-8 relative flex flex-col justify-between">
               <div>
-                <h3 className="text-lg font-display font-bold text-[#0B2E33] mb-3">System Rate Limits & Quotas</h3>
+                <h3 className="text-lg font-display font-bold text-[#0B2E33] mb-3">Server-Side Credit Checks</h3>
                 <p className="text-xs leading-relaxed text-[#3D4A47]">
-                  Strict application-level rate limits and monthly analysis quotas are enforced directly via secure server-side Edge Functions. This ensures server availability and guards against brute-force attacks.
+                  Credit balances are checked and charged atomically in secure server-side Edge Functions, and payments are verified with Razorpay before any credits are added. Failed analyses are refunded automatically.
                 </p>
               </div>
             </div>

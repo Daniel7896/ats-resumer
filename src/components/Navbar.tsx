@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { Menu, X, FileText, History, DollarSign, LogOut, LayoutDashboard, LogIn } from "lucide-react";
+import { Menu, X, FileText, History, DollarSign, LogOut, LayoutDashboard, LogIn, Coins } from "lucide-react";
 
 interface NavbarProps {
   currentPage: string;
@@ -8,7 +8,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) => {
-  const { user, profile, usage, signOut } = useAuth();
+  const { user, credits, signOut } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleNav = (page: string) => {
@@ -16,16 +16,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) =
     setMobileMenuOpen(false);
   };
 
-  const getPlanBadgeStyles = (plan: string = "free") => {
-    switch (plan.toLowerCase()) {
-      case "premium":
-        return "bg-amber-100 text-amber-800 border-amber-200";
-      case "standard":
-        return "bg-blue-100 text-blue-800 border-blue-200";
-      default:
-        return "bg-teal-100 text-teal-800 border-teal-200";
-    }
-  };
+  const creditsLabel = credits === null ? null : `${credits} credit${credits === 1 ? "" : "s"}`;
+  const lowCredits = credits !== null && credits <= 1;
 
   return (
     <nav className="glass-panel sticky top-0 z-50 w-full border-b border-slate-200 bg-white/75">
@@ -107,34 +99,21 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) =
           <div className="hidden md:flex items-center space-x-4">
             {user ? (
               <div className="flex items-center space-x-3.5">
-                {/* Usage statistics display */}
-                {usage && (
-                  <div className="text-right text-xs">
-                    <div className="font-semibold text-slate-700">
-                      {usage.monthly_analyses === null
-                        ? "Unlimited Access"
-                        : `${usage.analyses_count} / ${usage.monthly_analyses} Used`}
-                    </div>
-                    {usage.monthly_analyses !== null && (
-                      <div className="h-1 w-24 overflow-hidden rounded-full bg-slate-200 mt-1">
-                        <div
-                          className="h-full rounded-full bg-teal-600"
-                          style={{
-                            width: `${Math.min(
-                              100,
-                              (usage.analyses_count / usage.monthly_analyses) * 100
-                            )}%`,
-                          }}
-                        />
-                      </div>
-                    )}
-                  </div>
+                {/* Credit balance: click to buy more */}
+                {creditsLabel && (
+                  <button
+                    onClick={() => handleNav("pricing")}
+                    title="Credits never expire. Click to buy more."
+                    className={`inline-flex items-center space-x-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                      lowCredits
+                        ? "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
+                        : "bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100"
+                    }`}
+                  >
+                    <Coins className="h-3.5 w-3.5" />
+                    <span>{creditsLabel}</span>
+                  </button>
                 )}
-
-                {/* Plan Badge */}
-                <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider ${getPlanBadgeStyles(profile?.plan)}`}>
-                  {profile?.plan || "Free"}
-                </span>
 
                 {/* Log Out */}
                 <button
@@ -202,12 +181,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, setCurrentPage }) =
               </button>
               
               <div className="border-t border-slate-100 my-2 pt-2">
-                <div className="px-3 py-1 text-sm font-medium text-slate-500">
-                  Plan: <span className="font-bold text-teal-600 uppercase">{profile?.plan || "Free"}</span>
-                </div>
-                {usage && (
-                  <div className="px-3 py-1.5 text-xs text-slate-500">
-                    Usage: {usage.monthly_analyses === null ? "Unlimited" : `${usage.analyses_count} of ${usage.monthly_analyses} used`}
+                {creditsLabel && (
+                  <div className="px-3 py-1 text-sm font-medium text-slate-500">
+                    Balance: <span className="font-bold text-teal-600">{creditsLabel}</span>
                   </div>
                 )}
                 <button

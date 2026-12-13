@@ -6,24 +6,17 @@ import { supabase } from "../supabaseClient";
 interface UserProfile {
   id: string;
   full_name: string;
-  plan: string;
+  credits: number; // one analysis = one credit; credits never expire
   created_at: string;
-}
-
-interface MonthlyUsage {
-  analyses_count: number;
-  monthly_analyses: number | null; // null = unlimited
-  remaining_quota: number | null;
 }
 
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   profile: UserProfile | null;
-  usage: MonthlyUsage | null;
+  credits: number | null;
   loading: boolean;
   signOut: () => Promise<void>;
-  fetchUsage: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
 
@@ -33,14 +26,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [usage, setUsage] = useState<MonthlyUsage | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchProfile = async (userId: string): Promise<UserProfile | null> => {
     try {
       const { data, error } = await supabase
         .from("profiles")
-        .select("*")
+        .select("id, full_name, credits, created_at")
         .eq("id", userId)
         .single();
 
@@ -55,63 +47,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const fetchUsage = async () => {
-    if (!user || !profile) return;
-    try {
-      const now = new Date();
-      const monthYear = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-
-      // 1. Fetch analyses count for this month
-      const { data: usageData, error: usageErr } = await supabase
-        .from("usage_tracking")
-        .select("analyses_count")
-        .eq("user_id", user.id)
-        .eq("month_year", monthYear)
-        .maybeSingle();
-
-      if (usageErr) {
-        console.error("Error fetching usage tracker:", usageErr);
-      }
-
-      // 2. Fetch limits for active plan
-      const { data: limitData, error: limitErr } = await supabase
-        .from("plan_limits")
-        .select("monthly_analyses")
-        .eq("plan", profile.plan)
-        .single();
-
-      if (limitErr) {
-        console.error("Error fetching plan limits:", limitErr);
-      }
-
-      const count = usageData?.analyses_count || 0;
-      const limit = limitData ? limitData.monthly_analyses : 5; // fallback to 5
-
-      setUsage({
-        analyses_count: count,
-        monthly_analyses: limit,
-        remaining_quota: limit !== null ? Math.max(0, limit - count) : null,
-      });
-    } catch (err) {
-      console.error("Usage refresh error:", err);
-    }
-  };
-
   const refreshProfile = async () => {
     if (user) {
       const prof = await fetchProfile(user.id);
       setProfile(prof);
     }
   };
-
-  // Sync usage whenever profile updates
-  useEffect(() => {
-    if (user && profile) {
-      fetchUsage();
-    } else {
-      setUsage(null);
-    }
-  }, [user, profile?.plan]);
 
   useEffect(() => {
     // Check active session immediately
@@ -139,7 +80,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setProfile(prof);
         } else {
           setProfile(null);
-          setUsage(null);
         }
         setLoading(false);
       }
@@ -156,7 +96,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
     setSession(null);
     setProfile(null);
-    setUsage(null);
     setLoading(false);
   };
 
@@ -166,10 +105,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         session,
         profile,
-        usage,
+        credits: profile ? profile.credits ?? 0 : null,
         loading,
         signOut,
-        fetchUsage,
         refreshProfile,
       }}
     >

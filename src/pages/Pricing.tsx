@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { supabase, supabaseUrl, supabaseAnonKey, razorpayKeyId } from "../supabaseClient";
-import { Check, ArrowRight, Loader2, Award, Zap, ShieldCheck } from "lucide-react";
+import { Check, ArrowRight, Loader2, Award, Zap, Gift, Coins } from "lucide-react";
 
-interface PlanLimit {
-  plan: string;
-  monthly_analyses: number | null;
+interface CreditPack {
+  id: string;
+  name: string;
+  credits: number;
   price: number;
+  description: string | null;
+  highlight: boolean;
 }
 
 interface PricingProps {
@@ -24,39 +27,40 @@ const loadScript = (src: string): Promise<boolean> => {
 };
 
 export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
-  const { user, profile, refreshProfile, fetchUsage } = useAuth();
-  
-  const [plans, setPlans] = useState<PlanLimit[]>([
-    { plan: "free", monthly_analyses: 5, price: 0 },
-    { plan: "standard", monthly_analyses: 25, price: 299 },
-    { plan: "premium", monthly_analyses: 50, price: 599 }
-  ]);
-  const [updatingPlan, setUpdatingPlan] = useState<string | null>(null);
+  const { user, profile, credits, refreshProfile } = useAuth();
+
+  // Packs and the signup bonus come from the database (credit_packs and
+  // credit_settings), so prices are changed in one place.
+  const [packs, setPacks] = useState<CreditPack[] | null>(null);
+  const [signupCredits, setSignupCredits] = useState<number | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [buyingPack, setBuyingPack] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    const fetchPlanLimits = async () => {
-      try {
-        const { data, error } = await supabase
-          .from("plan_limits")
-          .select("*")
-          .order("price", { ascending: true });
+    const loadPricing = async () => {
+      const [packsRes, settingsRes] = await Promise.all([
+        supabase
+          .from("credit_packs")
+          .select("id, name, credits, price, description, highlight")
+          .eq("active", true)
+          .order("sort_order", { ascending: true }),
+        supabase.from("credit_settings").select("value").eq("key", "signup_credits").maybeSingle(),
+      ]);
 
-        if (error) throw error;
-        if (data && data.length > 0) {
-          setPlans(data.map(p => ({
-            plan: p.plan,
-            monthly_analyses: p.monthly_analyses,
-            price: Number(p.price)
-          })));
-        }
-      } catch (err) {
-        console.warn("Failed to load plan limits from DB. Using local defaults:", err);
+      if (packsRes.error) {
+        console.error("Failed to load credit packs:", packsRes.error);
+        setLoadError("Could not load prices. Please refresh the page.");
+      } else {
+        setPacks((packsRes.data ?? []).map((p) => ({ ...p, price: Number(p.price) })) as CreditPack[]);
+      }
+      if (!settingsRes.error && settingsRes.data) {
+        setSignupCredits(settingsRes.data.value);
       }
     };
 
-    fetchPlanLimits();
+    loadPricing();
 
     // Cleanup: restore scroll properties if component unmounts
     return () => {
@@ -65,13 +69,19 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
     };
   }, []);
 
-  const handlePlanUpgrade = async (planName: string) => {
+  const showPurchased = (pack: CreditPack, balance: number | null | undefined, mock = false) => {
+    const tail = typeof balance === "number" ? ` Your balance is now ${balance} credits.` : "";
+    setSuccessMsg(`${mock ? "[MOCK] " : ""}Added ${pack.credits} credits.${tail}`);
+    setTimeout(() => setSuccessMsg(null), 7000);
+  };
+
+  const handleBuyPack = async (pack: CreditPack) => {
     if (!user) {
       setCurrentPage("auth");
       return;
     }
 
-    setUpdatingPlan(planName);
+    setBuyingPack(pack.id);
     setErrorMsg(null);
     setSuccessMsg(null);
 
@@ -93,7 +103,7 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
           "Authorization": `Bearer ${session.access_token}`,
           "apikey": supabaseAnonKey
         },
-        body: JSON.stringify({ plan: planName, mock: useMockFlow })
+        body: JSON.stringify({ pack_id: pack.id, mock: useMockFlow })
       });
 
       if (!orderRes.ok) {
@@ -103,19 +113,10 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
 
       const orderData = await orderRes.json();
 
-      // If it's a zero-price plan (e.g. downgrading/resetting to free), it directly transitions without payment checkout
-      if (orderData.zeroPrice) {
-        await refreshProfile();
-        await fetchUsage();
-        setSuccessMsg(`Successfully updated plan to ${planName.toUpperCase()}!`);
-        setTimeout(() => setSuccessMsg(null), 5000);
-        return;
-      }
-
       if (useMockFlow) {
         // Mock Sandbox Checkout Flow (DEV environment only)
         const confirmMock = window.confirm(
-          `[SANDBOX MODE] Simulate successful payment of ₹${orderData.amount / 100} for standard/premium upgrade?`
+          `[SANDBOX MODE] Simulate successful payment of ₹${orderData.amount / 100} for ${pack.credits} credits?`
         );
 
         if (!confirmMock) {
@@ -149,9 +150,7 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
         }
 
         await refreshProfile();
-        await fetchUsage();
-        setSuccessMsg(`[MOCK] Successfully upgraded to the ${planName.toUpperCase()} plan! A confirmation details email has been simulated to ${user.email}.`);
-        setTimeout(() => setSuccessMsg(null), 7000);
+        showPurchased(pack, verifyData.credits, true);
         return;
       }
 
@@ -166,11 +165,11 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
         amount: orderData.amount,
         currency: orderData.currency,
         name: "ATS Resumer",
-        description: `Upgrade to ${planName.toUpperCase()} Plan`,
+        description: `${pack.name} pack: ${pack.credits} credits`,
         order_id: orderData.id,
         handler: async function (response: any) {
           try {
-            setUpdatingPlan(planName);
+            setBuyingPack(pack.id);
             const verifyUrl = `${supabaseUrl}/functions/v1/verify-payment`;
             const verifyRes = await fetch(verifyUrl, {
               method: "POST",
@@ -197,14 +196,12 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
             }
 
             await refreshProfile();
-            await fetchUsage();
-            setSuccessMsg(`Successfully upgraded to the ${planName.toUpperCase()} plan! A confirmation details email has been sent to ${user.email}.`);
-            setTimeout(() => setSuccessMsg(null), 7000);
+            showPurchased(pack, verifyData.credits);
           } catch (err: any) {
             console.error("Signature verification error:", err);
             alert(`Payment verification failed: ${err.message}`);
           } finally {
-            setUpdatingPlan(null);
+            setBuyingPack(null);
           }
         },
         prefill: {
@@ -216,7 +213,7 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
         },
         modal: {
           ondismiss: function () {
-            setUpdatingPlan(null);
+            setBuyingPack(null);
             document.body.style.overflow = "";
             document.documentElement.style.overflow = "";
           }
@@ -231,147 +228,168 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
       rzp.open();
 
     } catch (err: any) {
-      console.error("Subscription upgrade failed:", err);
+      console.error("Credit purchase failed:", err);
       setErrorMsg(err.message || "An unexpected error occurred during checkout.");
     } finally {
-      setUpdatingPlan(null);
+      setBuyingPack(null);
     }
   };
 
-  const getPlanIcon = (planName: string) => {
-    if (planName === "premium") return <Award className="h-6 w-6 text-amber-500" />;
-    if (planName === "standard") return <Zap className="h-6 w-6 text-teal-600" />;
-    return <ShieldCheck className="h-6 w-6 text-slate-400" />;
-  };
+  const lowestPerCredit = packs && packs.length > 0 ? Math.min(...packs.map((p) => p.price / p.credits)) : null;
+
+  const packIcon = (index: number) =>
+    index === 0 ? <Zap className="h-6 w-6 text-teal-600" /> : <Award className="h-6 w-6 text-amber-500" />;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
-      
+
       {/* Title */}
       <div className="text-center max-w-3xl mx-auto mb-16">
         <h2 className="font-display text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
-          Simple, Transparent Pricing
+          Pay Only for What You Use
         </h2>
         <p className="mt-4 text-base sm:text-lg text-slate-500">
-          No hidden fees, cancel anytime. Choose a plan that matches your job hunt pace.
+          No subscription. Buy a pack of credits once and use them whenever you apply. One analysis uses one credit, and credits never expire.
         </p>
 
+        {user && credits !== null && (
+          <div className="mt-6 inline-flex items-center space-x-2 rounded-full bg-teal-50 border border-teal-200 px-4 py-1.5 text-sm text-teal-800">
+            <Coins className="h-4 w-4" />
+            <span>
+              You have <strong>{credits}</strong> credit{credits === 1 ? "" : "s"}
+            </span>
+          </div>
+        )}
+
         {successMsg && (
-          <div className="mt-8 inline-flex items-center space-x-2 rounded-2xl bg-emerald-50 border border-emerald-200 px-6 py-3 text-sm text-emerald-800 shadow-sm animate-pulse">
+          <div className="mt-8 inline-flex items-center space-x-2 rounded-2xl bg-emerald-50 border border-emerald-200 px-6 py-3 text-sm text-emerald-800 shadow-sm">
             <span className="font-semibold">{successMsg}</span>
           </div>
         )}
 
-        {errorMsg && (
+        {(errorMsg || loadError) && (
           <div className="mt-8 inline-flex items-center space-x-2 rounded-2xl bg-rose-50 border border-rose-200 px-6 py-3 text-sm text-rose-800 shadow-sm">
-            <span className="font-semibold">{errorMsg}</span>
+            <span className="font-semibold">{errorMsg || loadError}</span>
           </div>
         )}
       </div>
 
       {/* Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-stretch max-w-5xl mx-auto">
-        {plans.map((p) => {
-          const isActive = profile?.plan === p.plan;
-          
+        {/* Free credits card */}
+        <div className="relative flex flex-col justify-between rounded-3xl p-8 glass-panel border border-slate-200 shadow-sm">
+          <div className="space-y-6 text-left">
+            <div className="flex justify-between items-center">
+              <h3 className="font-display text-xl font-bold uppercase tracking-wide text-slate-800">Free</h3>
+              <Gift className="h-6 w-6 text-slate-400" />
+            </div>
+            <div className="flex items-baseline text-slate-900">
+              <span className="font-display text-5xl font-black">₹0</span>
+            </div>
+            <p className="text-sm text-slate-500">Try it out before you buy anything.</p>
+            <ul className="space-y-4 pt-6 border-t border-slate-100">
+              <PackFeature>
+                {signupCredits !== null ? `${signupCredits} free credits when you sign up` : "Free credits when you sign up"}
+              </PackFeature>
+              <PackFeature>Full keyword gap reports</PackFeature>
+              <PackFeature>AI tailored resume, download as Word & PDF</PackFeature>
+            </ul>
+          </div>
+          <div className="pt-8">
+            <button
+              onClick={() => setCurrentPage(user ? "dashboard" : "auth")}
+              className="w-full flex items-center justify-center space-x-1.5 rounded-2xl py-3.5 text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all"
+            >
+              <span>{user ? "Use my credits" : "Sign up free"}</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {packs === null && !loadError && (
+          <div className="md:col-span-2 flex items-center justify-center text-slate-400">
+            <Loader2 className="h-6 w-6 animate-spin" />
+          </div>
+        )}
+
+        {(packs ?? []).map((pack, index) => {
+          const perCredit = pack.price / pack.credits;
+          const isBestValue = lowestPerCredit !== null && (packs?.length ?? 0) > 1 && perCredit === lowestPerCredit;
           return (
             <div
-              key={p.plan}
+              key={pack.id}
               className={`relative flex flex-col justify-between rounded-3xl p-8 transition-all glass-panel border ${
-                isActive
-                  ? "border-teal-500 ring-2 ring-teal-500/20 scale-[1.03] shadow-lg bg-teal-50/10"
+                pack.highlight
+                  ? "border-teal-500 ring-2 ring-teal-500/20 shadow-lg"
                   : "border-slate-200 shadow-sm hover:border-slate-300"
               }`}
             >
-              {/* Highlight badge for standard/popular plan */}
-              {p.plan === "standard" && (
+              {pack.highlight && (
                 <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-teal-600 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
-                  Most Popular
+                  {isBestValue ? "Best Value" : "Most Popular"}
                 </span>
               )}
 
-              {/* Top details */}
               <div className="space-y-6 text-left">
                 <div className="flex justify-between items-center">
-                  <h3 className="font-display text-xl font-bold uppercase tracking-wide text-slate-800">
-                    {p.plan}
-                  </h3>
-                  {getPlanIcon(p.plan)}
+                  <h3 className="font-display text-xl font-bold uppercase tracking-wide text-slate-800">{pack.name}</h3>
+                  {packIcon(index)}
                 </div>
 
-                <div className="flex items-baseline text-slate-900">
-                  <span className="font-display text-5xl font-black">₹{p.price}</span>
-                  <span className="ml-1 text-sm font-semibold text-slate-400">/month</span>
+                <div>
+                  <div className="flex items-baseline text-slate-900">
+                    <span className="font-display text-5xl font-black">₹{pack.price}</span>
+                    <span className="ml-2 text-sm font-semibold text-slate-400">one-time</span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {pack.credits} credits · ₹{perCredit.toFixed(perCredit < 10 ? 2 : 0)} per analysis
+                  </p>
                 </div>
 
-                <p className="text-sm text-slate-500">
-                  {p.plan === "free" && "Perfect for testing compatibility and quick edits."}
-                  {p.plan === "standard" && "Built for active job hunters applying weekly."}
-                  {p.plan === "premium" && "Ultimate package for recruiters and power users."}
-                </p>
+                {pack.description && <p className="text-sm text-slate-500">{pack.description}</p>}
 
-                {/* Features */}
                 <ul className="space-y-4 pt-6 border-t border-slate-100">
-                  <li className="flex items-start space-x-3 text-sm">
-                    <Check className="h-4.5 w-4.5 text-teal-600 flex-shrink-0 mt-0.5" />
-                    <span className="text-slate-600 font-medium">
-                      {p.monthly_analyses === null 
-                        ? "Unlimited analyses / month" 
-                        : `${p.monthly_analyses} resume analyses / month`}
-                    </span>
-                  </li>
-                  <li className="flex items-start space-x-3 text-sm">
-                    <Check className="h-4.5 w-4.5 text-teal-600 flex-shrink-0 mt-0.5" />
-                    <span className="text-slate-600 font-medium">
-                      {p.plan === "free" ? "Last 3 history saved" : "Full history saved"}
-                    </span>
-                  </li>
-                  <li className="flex items-start space-x-3 text-sm">
-                    <Check className="h-4.5 w-4.5 text-teal-600 flex-shrink-0 mt-0.5" />
-                    <span className="text-slate-600 font-medium">Full keyword gap reports</span>
-                  </li>
-                  <li className="flex items-start space-x-3 text-sm">
-                    <Check className="h-4.5 w-4.5 text-teal-600 flex-shrink-0 mt-0.5" />
-                    <span className="text-slate-600 font-medium">AI Tailored markdown resumes</span>
-                  </li>
-                  <li className="flex items-start space-x-3 text-sm">
-                    <Check className="h-4.5 w-4.5 text-teal-600 flex-shrink-0 mt-0.5" />
-                    <span className="text-slate-600 font-medium">Download as Word & PDF</span>
-                  </li>
+                  <PackFeature>{pack.credits} resume analyses</PackFeature>
+                  <PackFeature>Credits never expire</PackFeature>
+                  <PackFeature>Failed analyses are refunded</PackFeature>
+                  <PackFeature>Full history saved</PackFeature>
                 </ul>
               </div>
 
-              {/* Upgrade Trigger Button */}
               <div className="pt-8">
                 <button
-                  onClick={() => handlePlanUpgrade(p.plan)}
-                  disabled={isActive || updatingPlan !== null}
-                  className={`w-full flex items-center justify-center space-x-1.5 rounded-2xl py-3.5 text-sm font-bold shadow-md transition-all ${
-                    isActive
-                      ? "bg-slate-100 text-slate-500 shadow-none cursor-default"
-                      : "bg-teal-600 hover:bg-teal-700 text-white shadow-teal-500/10"
-                  }`}
+                  onClick={() => handleBuyPack(pack)}
+                  disabled={buyingPack !== null}
+                  className="w-full flex items-center justify-center space-x-1.5 rounded-2xl py-3.5 text-sm font-bold shadow-md transition-all bg-teal-600 hover:bg-teal-700 text-white shadow-teal-500/10 disabled:opacity-60"
                 >
-                  {updatingPlan === p.plan ? (
+                  {buyingPack === pack.id ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin text-white" />
                       <span>Processing...</span>
                     </>
-                  ) : isActive ? (
-                    <span>Active Plan</span>
                   ) : (
                     <>
-                      <span>{user ? `Upgrade to ${p.plan}` : "Get Started"}</span>
+                      <span>{user ? `Buy ${pack.credits} credits` : "Get Started"}</span>
                       <ArrowRight className="h-4 w-4" />
                     </>
                   )}
                 </button>
               </div>
-
             </div>
           );
         })}
       </div>
+
+      <p className="mt-10 text-center text-xs text-slate-400">
+        Payments are processed securely by Razorpay. Credits are added as soon as your payment is confirmed.
+      </p>
     </div>
   );
 };
+
+const PackFeature: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <li className="flex items-start space-x-3 text-sm">
+    <Check className="h-4.5 w-4.5 text-teal-600 flex-shrink-0 mt-0.5" />
+    <span className="text-slate-600 font-medium">{children}</span>
+  </li>
+);

@@ -7,6 +7,16 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+// Constant-time comparison so the expected signature can't be guessed byte by byte.
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -90,6 +100,20 @@ serve(async (req) => {
       });
     }
 
+    // Idempotency: an order that was already verified must not add credits
+    // again if the same order/payment/signature is replayed.
+    if (paymentLog.status === "paid") {
+      const { data: prof } = await supabaseAdmin
+        .from("profiles")
+        .select("credits")
+        .eq("id", user.id)
+        .single();
+      return new Response(
+        JSON.stringify({ success: true, credits: prof?.credits ?? null, credits_added: 0, already_verified: true }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     // Real Signature Verification
     const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET");
     if (!keySecret) {
@@ -120,7 +144,7 @@ serve(async (req) => {
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("");
 
-    if (expectedSignature !== razorpay_signature) {
+    if (!timingSafeEqual(expectedSignature, String(razorpay_signature))) {
       // Mark transaction as failed
       await supabaseAdmin
         .from("payments")
@@ -133,35 +157,32 @@ serve(async (req) => {
       });
     }
 
-    // Update payment record to paid
-    const { error: updateError } = await supabaseAdmin
-      .from("payments")
-      .update({
-        razorpay_payment_id,
-        razorpay_signature,
-        status: "paid",
-      })
-      .eq("razorpay_order_id", razorpay_order_id);
-
-    if (updateError) {
-      throw updateError;
-    }
-
-    // CRITICAL SECURITY NOTE: This is one of the ONLY two server-side, service_role write paths
-    // to profiles.plan (the other is the zero-price/free downgrade path in create-razorpay-order).
-    // These must remain server-side and authenticated. Never add a third write path or move them client-side.
-    const { error: profileError } = await supabaseAdmin
-      .from("profiles")
-      .update({ plan: paymentLog.plan })
-      .eq("id", paymentLog.user_id);
-
-    if (profileError) {
-      throw profileError;
-    }
-
-    return new Response(JSON.stringify({ success: true, plan: paymentLog.plan }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    // Signature is valid. Mark the order paid and add its credits in one
+    // database transaction. The function locks the order row, so two verify
+    // calls racing each other can only credit the account once.
+    // CRITICAL SECURITY NOTE: credits are only ever added server-side with
+    // service_role, here and in the signup trigger. Never move this client-side.
+    const { data: result, error: creditError } = await supabaseAdmin.rpc("complete_credit_purchase", {
+      p_order_id: razorpay_order_id,
+      p_payment_id: razorpay_payment_id,
+      p_signature: razorpay_signature,
     });
+
+    if (creditError) {
+      throw creditError;
+    }
+
+    const row = Array.isArray(result) ? result[0] : result;
+
+    return new Response(
+      JSON.stringify({
+        success: true,
+        credits: row?.balance ?? null,
+        credits_added: row?.credits_added ?? 0,
+        already_verified: row?.already_completed ?? false,
+      }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
 
   } catch (err: any) {
     console.error("verify-payment error:", err);
