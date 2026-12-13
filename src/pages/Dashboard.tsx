@@ -1,8 +1,24 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { extractText } from "../utils/fileParser";
-import { Upload, FileText, ChevronRight, AlertCircle, Sparkles, Loader2 } from "lucide-react";
+import { Upload, FileText, ChevronRight, AlertCircle, Sparkles, Loader2, Coins } from "lucide-react";
 import { supabase } from "../supabaseClient";
+
+interface CreditTransaction {
+  id: string;
+  delta: number;
+  reason: string;
+  created_at: string;
+}
+
+const CREDIT_REASON_LABELS: Record<string, string> = {
+  signup_bonus: "Welcome credits",
+  purchase: "Credit pack purchased",
+  analysis: "Resume analysis",
+  refund: "Refund (analysis failed)",
+  migration: "Carried over from old plan",
+  adjustment: "Adjustment",
+};
 
 interface DashboardProps {
   setCurrentPage: (page: any) => void;
@@ -10,7 +26,7 @@ interface DashboardProps {
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({ setCurrentPage, setAnalysisResult }) => {
-  const { session, usage, profile, fetchUsage } = useAuth();
+  const { session, user, credits, refreshProfile } = useAuth();
   
   const [file, setFile] = useState<File | null>(null);
   const [jobDescription, setJobDescription] = useState("");
@@ -18,6 +34,26 @@ export const Dashboard: React.FC<DashboardProps> = ({ setCurrentPage, setAnalysi
   
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState("");
+  const [activity, setActivity] = useState<CreditTransaction[]>([]);
+
+  const loadActivity = async () => {
+    if (!user) return;
+    const { data, error } = await supabase
+      .from("credit_transactions")
+      .select("id, delta, reason, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(5);
+    if (error) {
+      console.error("Error loading credit activity:", error);
+      return;
+    }
+    setActivity((data ?? []) as CreditTransaction[]);
+  };
+
+  useEffect(() => {
+    loadActivity();
+  }, [user?.id]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loadProgress, setLoadProgress] = useState(0);
   const [tipIndex, setTipIndex] = useState(0);
@@ -170,8 +206,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ setCurrentPage, setAnalysi
         resume_filename: file.name,
       });
 
-      // Refresh limits
-      await fetchUsage();
+      // Refresh the credit balance and activity list
+      await refreshProfile();
+      await loadActivity();
       
       setCurrentPage("results");
     } catch (err: any) {
@@ -183,7 +220,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ setCurrentPage, setAnalysi
     }
   };
 
-  const isLimitReached = usage !== null && usage.monthly_analyses !== null && usage.analyses_count >= usage.monthly_analyses;
+  const isLimitReached = credits !== null && credits <= 0;
 
   // ─── Rich animated loading screen ───────────────────────────────────────────
   if (loading) {
@@ -354,9 +391,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ setCurrentPage, setAnalysi
           <div className="flex items-start space-x-3.5 text-left">
             <AlertCircle className="h-6 w-6 text-amber-600 flex-shrink-0 mt-0.5" />
             <div>
-              <h4 className="font-bold text-amber-900 text-sm md:text-base">Quota Limit Reached</h4>
+              <h4 className="font-bold text-amber-900 text-sm md:text-base">You're out of credits</h4>
               <p className="text-xs md:text-sm text-amber-800 mt-1">
-                You have used {usage?.analyses_count} of your {usage?.monthly_analyses} free monthly analyses. Upgrade to keep using the system.
+                Each analysis uses one credit. Buy a credit pack to keep going. Credits never expire.
               </p>
             </div>
           </div>
@@ -364,7 +401,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ setCurrentPage, setAnalysi
             onClick={() => setCurrentPage("pricing")}
             className="w-full md:w-auto flex items-center justify-center space-x-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs uppercase tracking-wide px-4 py-2.5 shadow-md shadow-amber-500/10 transition-colors"
           >
-            <span>Upgrade Plan</span>
+            <span>Buy Credits</span>
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
@@ -456,51 +493,54 @@ export const Dashboard: React.FC<DashboardProps> = ({ setCurrentPage, setAnalysi
 
         {/* Info panel */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Usage details */}
+          {/* Credit balance */}
           <div className="glass-card border border-slate-200 rounded-3xl p-6 shadow-sm space-y-5">
-            <h4 className="font-display font-bold text-slate-900">Your Plan Details</h4>
-            
+            <h4 className="font-display font-bold text-slate-900">Your Credits</h4>
+
             <div className="rounded-2xl bg-teal-50/50 border border-teal-100 p-4 flex items-center justify-between">
-              <div>
-                <div className="text-xs text-slate-400 uppercase tracking-wider font-bold">Active Plan</div>
-                <div className="font-display text-lg font-bold text-slate-800 uppercase mt-0.5">{profile?.plan || "Free"}</div>
+              <div className="flex items-center space-x-3">
+                <Coins className="h-7 w-7 text-teal-600" />
+                <div>
+                  <div className="text-xs text-slate-400 uppercase tracking-wider font-bold">Balance</div>
+                  <div className="font-display text-2xl font-black text-slate-800 mt-0.5">
+                    {credits ?? "–"}
+                    <span className="ml-1 text-sm font-semibold text-slate-400">
+                      credit{credits === 1 ? "" : "s"}
+                    </span>
+                  </div>
+                </div>
               </div>
               <button
                 onClick={() => setCurrentPage("pricing")}
                 className="text-xs font-bold text-teal-600 hover:text-teal-700 transition-colors"
               >
-                Change Plan
+                Buy Credits
               </button>
             </div>
 
-            {usage && (
-              <div className="space-y-2.5">
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-slate-500 font-medium">Monthly Usage</span>
-                  <span className="font-bold text-slate-800">
-                    {usage.monthly_analyses === null 
-                      ? `${usage.analyses_count} (Unlimited)` 
-                      : `${usage.analyses_count} of ${usage.monthly_analyses} used`}
-                  </span>
-                </div>
-                {usage.monthly_analyses !== null && (
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-teal-600 transition-all duration-500"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          (usage.analyses_count / usage.monthly_analyses) * 100
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                )}
-                {usage.monthly_analyses !== null && (
-                  <div className="text-xs text-slate-400 text-center">
-                    Quota resets on the first day of next month.
-                  </div>
-                )}
+            <p className="text-xs text-slate-400">
+              One analysis uses one credit. If an analysis fails, the credit is refunded. Credits never expire.
+            </p>
+
+            {activity.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <div className="text-xs text-slate-400 uppercase tracking-wider font-bold">Recent activity</div>
+                <ul className="space-y-1.5">
+                  {activity.map((t) => (
+                    <li key={t.id} className="flex justify-between items-center text-xs">
+                      <span className="text-slate-500 truncate pr-3">
+                        {CREDIT_REASON_LABELS[t.reason] ?? t.reason}
+                        <span className="text-slate-300">
+                          {" · "}
+                          {new Date(t.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+                        </span>
+                      </span>
+                      <span className={`font-bold ${t.delta > 0 ? "text-emerald-600" : "text-slate-600"}`}>
+                        {t.delta > 0 ? `+${t.delta}` : t.delta}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
           </div>

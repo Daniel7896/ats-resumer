@@ -51,50 +51,7 @@ serve(async (req) => {
 
     const userId = user.id;
 
-    // 1. Fetch user profile to get their subscription plan
-    const { data: profile, error: profileError } = await supabaseAdmin
-      .from("profiles")
-      .select("plan, plan_expires_at")
-      .eq("id", userId)
-      .single();
-
-    if (profileError) {
-      console.error("Profile fetch error:", profileError);
-    }
-    let userPlan = profile?.plan || "free";
-
-    // Paid plans last one billing period. Downgrade lapsed plans to free.
-    if (
-      userPlan !== "free" &&
-      profile?.plan_expires_at &&
-      new Date(profile.plan_expires_at).getTime() < Date.now()
-    ) {
-      userPlan = "free";
-      const { error: downgradeError } = await supabaseAdmin
-        .from("profiles")
-        .update({ plan: "free", plan_expires_at: null })
-        .eq("id", userId);
-      if (downgradeError) {
-        console.error("Error downgrading expired plan:", downgradeError);
-      }
-    }
-
-    // 2. Fetch limits for this plan
-    const { data: planLimits, error: limitError } = await supabaseAdmin
-      .from("plan_limits")
-      .select("monthly_analyses")
-      .eq("plan", userPlan)
-      .single();
-
-    if (limitError) {
-      console.error("Plan limit fetch error:", limitError);
-    }
-    const limit = planLimits ? planLimits.monthly_analyses : 5; // Fallback to 5 for free
-
-    const now = new Date();
-    const monthYear = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-
-    // 3. Parse and validate the request body before using any quota
+    // 1. Parse and validate the request body before spending a credit
     const { resume_text, job_description, resume_filename } = await req.json();
 
     if (!resume_text || !job_description) {
@@ -112,52 +69,48 @@ serve(async (req) => {
       });
     }
 
-    // 4. Atomically reserve one analysis against the monthly quota.
-    // Returns NULL when the user is already at their limit.
-    const { data: newCount, error: reserveError } = await supabaseAdmin.rpc("consume_analysis", {
+    // 2. Atomically take one credit. Returns NULL when the balance is zero.
+    // If the analysis below fails for any reason, the credit is given back,
+    // so a credit is only really spent on a successful analysis.
+    const { data: balanceAfter, error: reserveError } = await supabaseAdmin.rpc("consume_credit", {
       p_user_id: userId,
-      p_month_year: monthYear,
-      p_limit: limit,
+      p_note: resume_filename ? `Analysis: ${String(resume_filename).slice(0, 120)}` : "Analysis",
     });
 
     if (reserveError) {
-      console.error("Usage reservation error:", reserveError);
-      return new Response(JSON.stringify({ error: "Could not check your usage quota. Please try again." }), {
+      console.error("Credit reservation error:", reserveError);
+      return new Response(JSON.stringify({ error: "Could not check your credit balance. Please try again." }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    if (newCount === null) {
+    if (balanceAfter === null) {
       return new Response(
         JSON.stringify({
-          error: "Quota Exceeded",
-          code: "LIMIT_EXCEEDED",
-          message: `You have used all ${limit} of your monthly analyses. Please upgrade your plan.`,
-          limit,
-          currentCount: limit,
+          error: "Out of credits",
+          code: "NO_CREDITS",
+          message: "You have no credits left. Buy a credit pack to run another analysis.",
+          credits: 0,
         }),
         {
-          status: 403,
+          status: 402,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         }
       );
     }
 
-    // Give the reserved analysis back if anything below fails.
+    // Give the credit back if anything below fails.
     let reserved = true;
     const refund = async () => {
       if (!reserved) return;
       reserved = false;
-      const { error } = await supabaseAdmin.rpc("refund_analysis", {
-        p_user_id: userId,
-        p_month_year: monthYear,
-      });
-      if (error) console.error("Usage refund error:", error);
+      const { error } = await supabaseAdmin.rpc("refund_credit", { p_user_id: userId });
+      if (error) console.error("Credit refund error:", error);
     };
 
     try {
-    // 6. Call Gemini API
+    // 3. Call Gemini API
     const geminiApiKey = Deno.env.get("GEMINI_API_KEY");
     if (!geminiApiKey) {
       return new Response(JSON.stringify({ error: "Gemini API key is not configured on the server" }), {
@@ -423,10 +376,10 @@ CRITICAL FORMATTING RULES — you MUST follow these exactly:
       }
     }
 
-    // Success: the reserved analysis is now used for good.
+    // Success: the credit is now spent for good.
     reserved = false;
 
-    // 8. Store result in resume_history
+    // 4. Store result in resume_history
     const { error: historyError } = await supabaseAdmin
       .from("resume_history")
       .insert({
@@ -444,12 +397,11 @@ CRITICAL FORMATTING RULES — you MUST follow these exactly:
       console.error("Error storing resume history:", historyError);
     }
 
-    // 9. Return result + quota status
+    // 5. Return result + remaining balance
     return new Response(
       JSON.stringify({
         ...parsedResult,
-        remaining_quota: limit !== null ? Math.max(0, limit - newCount) : null,
-        max_quota: limit,
+        credits_remaining: balanceAfter,
       }),
       {
         status: 200,
