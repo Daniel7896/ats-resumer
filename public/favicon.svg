@@ -1,11 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <!-- Rounded deep ink-teal container -->
-  <rect width="32" height="32" rx="8" fill="#0B2E33"/>
-  <!-- Stylized resume paper lines -->
-  <rect x="8" y="8" width="16" height="3" rx="1" fill="#F7F5F0" opacity="0.9"/>
-  <rect x="8" y="14" width="16" height="2" rx="0.5" fill="#F7F5F0" opacity="0.6"/>
-  <rect x="8" y="19" width="10" height="2" rx="0.5" fill="#F7F5F0" opacity="0.6"/>
-  <!-- Target checkmark badge in neon-teal -->
-  <circle cx="22" cy="21" r="5" fill="#1A7A6E"/>
-  <path d="M20 21l1.5 1.5 2.5-2.5" stroke="#F7F5F0" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <rect width="32" height="32" rx="8" fill="#17201B"/>
+  <path d="M9 6.5h10l4.5 4.5v14.5H9z" fill="#F4F0E6"/>
+  <path d="M19 6.5v4.5h4.5" fill="#D8D1BF"/>
+  <rect x="11.5" y="13" width="9.5" height="2" rx="1" fill="#C7BFAD"/>
+  <rect x="10.5" y="16.6" width="11.5" height="3.2" rx="1" fill="#D4F25A"/>
+  <rect x="11.5" y="17.6" width="8" height="1.2" rx=".6" fill="#17201B"/>
+  <rect x="11.5" y="21.5" width="6" height="2" rx="1" fill="#C7BFAD"/>
 </svg>
