@@ -143,9 +143,12 @@ const ResultsView: React.FC<{ result: AnalysisResult; setCurrentPage: ResultsPro
       </style>
     </head><body>
       ${renderMarkdown(editedResume)}
-      <script>window.onload=function(){window.print()}<\/script>
     </body></html>`);
     w.document.close();
+    // Print from here instead of an inline <script>, which the site's
+    // Content-Security-Policy blocks (the blank window inherits it).
+    w.focus();
+    w.print();
   };
 
   const matchPct = result.matched_keywords.length > 0

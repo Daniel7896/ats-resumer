@@ -1,11 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.8";
+import { corsHeadersFor } from "../_shared/cors.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
 
 // Constant-time comparison so the expected signature can't be guessed byte by byte.
 function timingSafeEqual(a: string, b: string): boolean {
@@ -18,8 +14,17 @@ function timingSafeEqual(a: string, b: string): boolean {
 }
 
 serve(async (req) => {
+  const corsHeaders = corsHeadersFor(req);
+
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
+  }
+
+  if (req.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   }
 
   try {
@@ -57,7 +62,10 @@ serve(async (req) => {
       });
     }
 
-    const { razorpay_payment_id, razorpay_order_id, razorpay_signature } = await req.json();
+    const body = await req.json().catch(() => null);
+    const razorpay_order_id = typeof body?.razorpay_order_id === "string" ? body.razorpay_order_id : "";
+    const razorpay_payment_id = typeof body?.razorpay_payment_id === "string" ? body.razorpay_payment_id : "";
+    const razorpay_signature = typeof body?.razorpay_signature === "string" ? body.razorpay_signature : "";
 
     if (!razorpay_order_id || !razorpay_payment_id) {
       return new Response(JSON.stringify({ error: "Missing order_id or payment_id" }), {
@@ -78,6 +86,18 @@ serve(async (req) => {
       });
     }
 
+    // Razorpay ids are short alphanumeric strings; reject anything else early.
+    if (
+      !/^order_[A-Za-z0-9]{6,40}$/.test(razorpay_order_id) ||
+      !/^pay_[A-Za-z0-9]{6,40}$/.test(razorpay_payment_id) ||
+      (razorpay_signature && !/^[a-f0-9]{64}$/.test(razorpay_signature))
+    ) {
+      return new Response(JSON.stringify({ error: "Invalid payment details" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     // Retrieve order log from DB
     const { data: paymentLog, error: logError } = await supabaseAdmin
       .from("payments")
@@ -86,7 +106,7 @@ serve(async (req) => {
       .single();
 
     if (logError || !paymentLog) {
-      return new Response(JSON.stringify({ error: `Payment record not found for order: ${razorpay_order_id}` }), {
+      return new Response(JSON.stringify({ error: "Payment record not found" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -186,7 +206,7 @@ serve(async (req) => {
 
   } catch (err: any) {
     console.error("verify-payment error:", err);
-    return new Response(JSON.stringify({ error: err.message || "Internal server error" }), {
+    return new Response(JSON.stringify({ error: "Something went wrong on our side. Please try again." }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
