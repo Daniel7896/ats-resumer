@@ -8,6 +8,34 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+interface MatchingRole {
+  title: string;
+  fit_score: number;
+  reason: string;
+  skills_to_build: string[];
+}
+
+const cleanText = (v: unknown, max: number) =>
+  typeof v === "string" ? v.trim().slice(0, max) : "";
+
+// Keep only well-formed roles, cap sizes, sort best fit first.
+function cleanRoles(raw: unknown): MatchingRole[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((r: any) => ({
+      title: cleanText(r?.title, 80),
+      fit_score: Math.max(0, Math.min(100, Math.round(Number(r?.fit_score) || 0))),
+      reason: cleanText(r?.reason, 300),
+      skills_to_build: (Array.isArray(r?.skills_to_build) ? r.skills_to_build : [])
+        .map((k: unknown) => cleanText(k, 40))
+        .filter(Boolean)
+        .slice(0, 4),
+    }))
+    .filter((r) => r.title.length > 0)
+    .sort((a, b) => b.fit_score - a.fit_score)
+    .slice(0, 6);
+}
+
 serve(async (req) => {
   // Handle CORS Preflight
   if (req.method === "OPTIONS") {
@@ -236,6 +264,16 @@ CRITICAL FORMATTING RULES — you MUST follow these exactly:
 3. Each bullet point MUST be on its own line. Never concatenate multiple bullets onto a single line.
 4. Never write "## EXPERIENCE...details.## EDUCATION" — always insert a blank line before ## EDUCATION.
 5. The structure must be: text → blank line → ## HEADING → newline → content. No exceptions.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TASK 6 — matching_roles
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Based on the candidate's resume (not only this job description), list 3–6 job TITLES / role types the candidate is realistically qualified for today, best fit first.
+- These are role types, NOT real job postings: never invent company names, salaries, locations or links.
+- title:            a common job title (e.g. "Frontend Developer", "Data Analyst")
+- fit_score:        0–100, how well the resume fits that role type today
+- reason:           one sentence on why the resume fits, citing real skills from the resume
+- skills_to_build:  2–4 skills the candidate should learn to be a stronger candidate for that role
 `;
 
     const geminiResponse = await fetch(geminiUrl, {
@@ -282,9 +320,23 @@ CRITICAL FORMATTING RULES — you MUST follow these exactly:
               rewritten_resume: {
                 type: "STRING",
                 description: "Full tailored rewritten resume text in clean Markdown"
+              },
+              matching_roles: {
+                type: "ARRAY",
+                description: "Role types (not real postings) the resume fits, best fit first",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    title: { type: "STRING" },
+                    fit_score: { type: "INTEGER" },
+                    reason: { type: "STRING" },
+                    skills_to_build: { type: "ARRAY", items: { type: "STRING" } }
+                  },
+                  required: ["title", "fit_score", "reason", "skills_to_build"]
+                }
               }
             },
-            required: ["ats_score", "matched_keywords", "missing_keywords", "section_feedback", "rewritten_resume"]
+            required: ["ats_score", "matched_keywords", "missing_keywords", "section_feedback", "rewritten_resume", "matching_roles"]
           }
         }
       }),
@@ -376,11 +428,20 @@ CRITICAL FORMATTING RULES — you MUST follow these exactly:
       }
     }
 
+    // ── Matching roles (Premium content) ────────────────────────────────────
+    // Clean up what the AI returned, then split it into a small free preview
+    // and the full list. The full list is only sent to Premium users.
+    const matchingRoles = cleanRoles(parsedResult.matching_roles);
+    delete parsedResult.matching_roles;
+    const jobMatchPreview = matchingRoles.length > 0
+      ? { count: matchingRoles.length, best_fit: matchingRoles[0].fit_score, top_role: matchingRoles[0].title }
+      : null;
+
     // Success: the credit is now spent for good.
     reserved = false;
 
     // 4. Store result in resume_history
-    const { error: historyError } = await supabaseAdmin
+    const { data: historyRow, error: historyError } = await supabaseAdmin
       .from("resume_history")
       .insert({
         user_id: userId,
@@ -391,16 +452,37 @@ CRITICAL FORMATTING RULES — you MUST follow these exactly:
         missing_keywords: parsedResult.missing_keywords,
         rewritten_resume: parsedResult.rewritten_resume,
         section_feedback: parsedResult.section_feedback,
-      });
+        job_match_preview: jobMatchPreview,
+      })
+      .select("id")
+      .single();
 
     if (historyError) {
       console.error("Error storing resume history:", historyError);
     }
 
+    if (historyRow && matchingRoles.length > 0) {
+      const { error: matchError } = await supabaseAdmin
+        .from("premium_job_matches")
+        .insert({ history_id: historyRow.id, user_id: userId, roles: matchingRoles });
+      if (matchError) console.error("Error storing job matches:", matchError);
+    }
+
+    const { data: planRow } = await supabaseAdmin
+      .from("profiles")
+      .select("plan, plan_expires_at")
+      .eq("id", userId)
+      .single();
+    const isPremium = planRow?.plan === "premium" &&
+      !!planRow.plan_expires_at && new Date(planRow.plan_expires_at) > new Date();
+
     // 5. Return result + remaining balance
     return new Response(
       JSON.stringify({
         ...parsedResult,
+        history_id: historyRow?.id ?? null,
+        job_match_preview: jobMatchPreview,
+        ...(isPremium ? { matching_roles: matchingRoles } : {}),
         credits_remaining: balanceAfter,
       }),
       {

@@ -5,6 +5,7 @@ import {
   Award, Target, BookOpen,
 } from "lucide-react";
 import { normalizeResume, renderMarkdown, escapeHtml } from "../utils/resumeMarkdown";
+import { PremiumTeaser, type JobMatchPreview, type MatchingRole } from "../components/PremiumTeaser";
 
 interface AnalysisResult {
   ats_score: number;
@@ -17,6 +18,9 @@ interface AnalysisResult {
   };
   rewritten_resume: string;
   resume_filename: string;
+  history_id?: string | null;
+  job_match_preview?: JobMatchPreview | null;
+  matching_roles?: MatchingRole[] | null;
 }
 
 interface ResultsProps {
@@ -302,6 +306,15 @@ const ResultsView: React.FC<{ result: AnalysisResult; setCurrentPage: ResultsPro
                 </p>
               </div>
             </div>
+
+            <PremiumTeaser
+              score={result.ats_score}
+              historyId={result.history_id}
+              preview={result.job_match_preview}
+              matchingRoles={result.matching_roles}
+              missingKeywords={result.missing_keywords}
+              setCurrentPage={setCurrentPage}
+            />
           </div>
 
           {/* ── RIGHT — Resume Editor/Preview ── */}

@@ -12,6 +12,7 @@ interface HistoryRecord {
   missing_keywords: string[];
   rewritten_resume: string;
   section_feedback?: { summary?: string; experience?: string; skills?: string } | null;
+  job_match_preview?: { count: number; best_fit: number; top_role: string } | null;
   created_at: string;
 }
 
@@ -90,6 +91,8 @@ export const History: React.FC<HistoryProps> = ({ setCurrentPage, setAnalysisRes
       },
       rewritten_resume: record.rewritten_resume,
       resume_filename: record.resume_filename,
+      history_id: record.id,
+      job_match_preview: record.job_match_preview ?? null,
       created_at: record.created_at
     });
     setCurrentPage("results");

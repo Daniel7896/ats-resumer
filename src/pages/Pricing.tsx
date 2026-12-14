@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { supabase, supabaseUrl, supabaseAnonKey, razorpayKeyId } from "../supabaseClient";
-import { Check, ArrowRight, Loader2, Award, Zap, Gift, Coins } from "lucide-react";
+import { Check, ArrowRight, Loader2, Award, Zap, Gift, Coins, Crown, Briefcase, GraduationCap, Trophy, ClipboardCheck } from "lucide-react";
+
+// Shown if the price row is missing from credit_settings.
+const DEFAULT_PREMIUM_PRICE = 199;
 
 interface CreditPack {
   id: string;
@@ -37,17 +40,24 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
   const [buyingPack, setBuyingPack] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [premiumPrice, setPremiumPrice] = useState<number>(DEFAULT_PREMIUM_PRICE);
+  const [onWaitlist, setOnWaitlist] = useState(false);
+  const [joiningWaitlist, setJoiningWaitlist] = useState(false);
 
   useEffect(() => {
     const loadPricing = async () => {
-      const [packsRes, settingsRes] = await Promise.all([
+      const [packsRes, settingsRes, premiumRes] = await Promise.all([
         supabase
           .from("credit_packs")
           .select("id, name, credits, price, description, highlight")
           .eq("active", true)
           .order("sort_order", { ascending: true }),
         supabase.from("credit_settings").select("value").eq("key", "signup_credits").maybeSingle(),
+        supabase.from("credit_settings").select("value").eq("key", "premium_monthly_price").maybeSingle(),
       ]);
+      if (!premiumRes.error && premiumRes.data) {
+        setPremiumPrice(premiumRes.data.value);
+      }
 
       if (packsRes.error) {
         console.error("Failed to load credit packs:", packsRes.error);
@@ -62,12 +72,47 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
 
     loadPricing();
 
+    // Coming from an "Unlock with Premium" button: jump to the Premium card.
+    if (sessionStorage.getItem("scrollToPremium")) {
+      sessionStorage.removeItem("scrollToPremium");
+      setTimeout(() => document.getElementById("premium")?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+    }
+
     // Cleanup: restore scroll properties if component unmounts
     return () => {
       document.body.style.overflow = "";
       document.documentElement.style.overflow = "";
     };
   }, []);
+
+  // Is this user already on the Premium waitlist?
+  useEffect(() => {
+    if (!user) return;
+    supabase
+      .from("premium_waitlist")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .maybeSingle()
+      .then(({ data }) => setOnWaitlist(!!data));
+  }, [user]);
+
+  const handleJoinWaitlist = async () => {
+    if (!user) {
+      setCurrentPage("auth");
+      return;
+    }
+    setJoiningWaitlist(true);
+    setErrorMsg(null);
+    const { error } = await supabase.from("premium_waitlist").insert({ user_id: user.id, source: "pricing" });
+    setJoiningWaitlist(false);
+    // 23505 = already on the list, which is fine.
+    if (error && error.code !== "23505") {
+      console.error("Waitlist join failed:", error);
+      setErrorMsg("Could not join the waitlist. Please try again.");
+      return;
+    }
+    setOnWaitlist(true);
+  };
 
   const showPurchased = (pack: CreditPack, balance: number | null | undefined, mock = false) => {
     const tail = typeof balance === "number" ? ` Your balance is now ${balance} credits.` : "";
@@ -380,6 +425,72 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
         })}
       </div>
 
+      {/* Premium subscription (coming soon) */}
+      <div
+        id="premium"
+        className="relative mt-12 max-w-5xl mx-auto overflow-hidden rounded-3xl border border-amber-300 bg-gradient-to-br from-slate-900 via-slate-800 to-teal-900 p-8 text-white shadow-xl md:p-10"
+      >
+        <div className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-amber-400/20 blur-3xl animate-pulse" aria-hidden="true" />
+        <div className="relative grid grid-cols-1 gap-8 md:grid-cols-2 md:items-center">
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400 text-slate-900">
+                <Crown className="h-5 w-5" />
+              </span>
+              <h3 className="font-display text-2xl font-black uppercase tracking-wide">Premium</h3>
+              <span className="rounded-full bg-amber-400/20 border border-amber-300/40 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                Coming soon
+              </span>
+            </div>
+            <div className="flex items-baseline">
+              <span className="font-display text-5xl font-black">₹{premiumPrice}</span>
+              <span className="ml-2 text-sm font-semibold text-slate-300">/ month</span>
+            </div>
+            <p className="text-sm text-slate-300">
+              Your resume passed? Premium helps you land the job: see the roles you fit, learn the skills you're missing, and practise until you're ready.
+            </p>
+            <button
+              onClick={handleJoinWaitlist}
+              disabled={onWaitlist || joiningWaitlist}
+              className="flex items-center justify-center space-x-1.5 rounded-2xl bg-amber-400 px-6 py-3.5 text-sm font-bold text-slate-900 shadow-lg transition-all hover:bg-amber-300 hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-80"
+            >
+              {joiningWaitlist ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : onWaitlist ? (
+                <>
+                  <Check className="h-4 w-4" />
+                  <span>You're on the waitlist</span>
+                </>
+              ) : (
+                <>
+                  <span>{user ? "Join the waitlist" : "Sign up to join the waitlist"}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </button>
+            <p className="text-[11px] text-slate-400">No payment now. We'll let you know when Premium launches.</p>
+          </div>
+
+          <ul className="space-y-4">
+            <PremiumFeature icon={<Briefcase className="h-4 w-4" />} title="Job matches">
+              Roles your resume fits, with why you match, and help applying.
+            </PremiumFeature>
+            <PremiumFeature icon={<GraduationCap className="h-4 w-4" />} title="Skill study plans">
+              Learning material for every missing skill in your report.
+            </PremiumFeature>
+            <PremiumFeature icon={<Trophy className="h-4 w-4" />} title="Progress dashboard">
+              Earn points as you complete skills and watch your score climb.
+            </PremiumFeature>
+            <PremiumFeature icon={<ClipboardCheck className="h-4 w-4" />} title="Mock tests">
+              Practise interview-style questions before you apply.
+            </PremiumFeature>
+            <PremiumFeature icon={<Coins className="h-4 w-4" />} title="Includes resume analyses">
+              Keep scanning and tailoring your resume while you learn.
+            </PremiumFeature>
+          </ul>
+        </div>
+      </div>
+
       <p className="mt-10 text-center text-xs text-slate-400">
         Payments are processed securely by Razorpay. Credits are added as soon as your payment is confirmed.
       </p>
@@ -391,5 +502,15 @@ const PackFeature: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <li className="flex items-start space-x-3 text-sm">
     <Check className="h-4.5 w-4.5 text-teal-600 flex-shrink-0 mt-0.5" />
     <span className="text-slate-600 font-medium">{children}</span>
+  </li>
+);
+
+const PremiumFeature: React.FC<{ icon: React.ReactNode; title: string; children: React.ReactNode }> = ({ icon, title, children }) => (
+  <li className="flex items-start gap-3">
+    <span className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-white/10 text-amber-300">{icon}</span>
+    <span>
+      <span className="block text-sm font-bold">{title}</span>
+      <span className="block text-xs text-slate-300">{children}</span>
+    </span>
   </li>
 );
