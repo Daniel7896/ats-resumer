@@ -57,7 +57,8 @@ function jwtRole(key: string): string | null {
   }
 }
 
-export const isServiceRoleKey = jwtRole(supabaseAnonKey) === "service_role";
+// Also catch the new-style secret keys (sb_secret_...), which must never reach the browser either.
+export const isServiceRoleKey = jwtRole(supabaseAnonKey) === "service_role" || supabaseAnonKey.startsWith("sb_secret_");
 if (isServiceRoleKey) {
   console.error(
     "VITE_SUPABASE_ANON_KEY is a service_role key. Replace it with the anon public key and rotate the service_role key."
