@@ -1,7 +1,8 @@
 import React, { useState } from "react";
-import { ArrowLeft, Check, Copy, Printer, FileDown, PenLine, Eye } from "lucide-react";
+import { ArrowLeft, Check, Copy, Printer, FileDown, FileText, PenLine, Eye, Loader2 } from "lucide-react";
 import { normalizeResume, renderMarkdown, escapeHtml } from "../utils/resumeMarkdown";
 import { ScoreDial, scoreTone } from "../components/ui";
+import { downloadDocx, downloadPdf } from "../utils/resumeExport";
 
 interface AnalysisResult {
   ats_score: number;
@@ -60,13 +61,21 @@ const ResultsView: React.FC<{ result: AnalysisResult; setCurrentPage: ResultsPro
     );
   };
 
-  const downloadMd = () => {
-    const el = document.createElement("a");
-    const url = URL.createObjectURL(new Blob([editedResume], { type: "text/plain;charset=utf-8" }));
-    el.href = url;
-    el.download = `${baseName}_tailored.md`;
-    document.body.appendChild(el); el.click(); document.body.removeChild(el);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const [exporting, setExporting] = useState<null | "docx" | "pdf">(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  const runExport = async (kind: "docx" | "pdf") => {
+    setExporting(kind);
+    setExportError(null);
+    try {
+      if (kind === "docx") await downloadDocx(editedResume, baseName);
+      else await downloadPdf(editedResume, baseName);
+    } catch (err) {
+      console.error("Export failed:", err);
+      setExportError("Couldn't create the file. Try again, or use Print to save as PDF.");
+    } finally {
+      setExporting(null);
+    }
   };
 
   const handlePrint = () => {
@@ -191,8 +200,8 @@ const ResultsView: React.FC<{ result: AnalysisResult; setCurrentPage: ResultsPro
             </section>
 
             <p className="rounded-xl border border-dashed border-ink/20 px-4 py-3 text-sm text-slate-600">
-              <strong className="font-semibold text-ink">Tip:</strong> most job portals read plain text best. Copy the rewrite, paste it into your
-              usual resume template, and keep the formatting simple.
+              <strong className="font-semibold text-ink">Tip:</strong> download Word if you want to adjust the layout, or PDF to
+              upload straight away. Both are plain, single-column text that ATS software reads easily.
             </p>
           </div>
 
@@ -225,16 +234,32 @@ const ResultsView: React.FC<{ result: AnalysisResult; setCurrentPage: ResultsPro
                     {copied ? <Check className="h-3.5 w-3.5 text-teal-600" /> : <Copy className="h-3.5 w-3.5" />}
                     {copied ? "Copied" : "Copy"}
                   </button>
-                  <button onClick={handlePrint} title="Print or save as PDF" className="btn btn-line !px-3 !py-1.5 !text-xs">
+                  <button onClick={handlePrint} title="Print" aria-label="Print" className="btn btn-line !px-2.5 !py-1.5 !text-xs">
                     <Printer className="h-3.5 w-3.5" />
-                    PDF
                   </button>
-                  <button onClick={downloadMd} title="Download as Markdown" className="btn btn-ink !px-3.5 !py-1.5 !text-xs">
-                    <FileDown className="h-3.5 w-3.5" />
-                    Download
+                  <button
+                    onClick={() => runExport("docx")}
+                    disabled={exporting !== null}
+                    title="Download as a Word document (.docx)"
+                    className="btn btn-line !px-3 !py-1.5 !text-xs"
+                  >
+                    {exporting === "docx" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+                    Word
+                  </button>
+                  <button
+                    onClick={() => runExport("pdf")}
+                    disabled={exporting !== null}
+                    title="Download as a PDF"
+                    className="btn btn-ink !px-3.5 !py-1.5 !text-xs"
+                  >
+                    {exporting === "pdf" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+                    PDF
                   </button>
                 </div>
               </div>
+              {exportError && (
+                <p role="alert" className="border-b border-rose-200 bg-rose-50 px-5 py-2 text-xs text-rose-700">{exportError}</p>
+              )}
 
               <div className="flex-1 overflow-hidden bg-[#FFFEFB]">
                 {activeTab === "edit" ? (

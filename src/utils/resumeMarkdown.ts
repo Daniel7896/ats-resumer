@@ -29,7 +29,12 @@ export function normalizeResume(raw: string): string {
     //    and never trigger between the # chars of ## or ###.
     .replace(/(?<=[^\n#])(?=#{1,3} )/g, "\n\n")
     //    Rule B: insert newline before '* ' bullet following non-newline non-* text
-    .replace(/(?<=[^\n*])(?=\* )/g, "\n")
+    //    ...unless that "*" closes an *italic* span opened earlier on the line.
+    .replace(/(?<=[^\n*])(?=\* )/g, (_m: string, offset: number, str: string) => {
+      const lineStart = str.lastIndexOf("\n", offset - 1) + 1;
+      const before = str.slice(lineStart, offset);
+      return /(^|[^*])\*(?=[^\s*])[^*]*$/.test(before) ? "" : "\n";
+    })
 
     // ── Step 3: normalise * bullets at start of line to - ────────────────────
     .replace(/^\* /gm, "- ")

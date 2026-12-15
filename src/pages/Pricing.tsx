@@ -278,7 +278,7 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
           <ul className="mt-7 space-y-3 border-t border-ink/10 pt-6">
             <PackFeature>{signupCredits !== null ? `${signupCredits} free scans when you sign up` : "Free scans when you sign up"}</PackFeature>
             <PackFeature>Full keyword report</PackFeature>
-            <PackFeature>Rewritten resume you can edit, print or save as PDF</PackFeature>
+            <PackFeature>Rewritten resume you can edit and download as Word or PDF</PackFeature>
           </ul>
           <button onClick={() => setCurrentPage(user ? "dashboard" : "auth")} className="btn btn-line mt-auto w-full !mt-8">
             {user ? "Use my credits" : "Sign up free"}

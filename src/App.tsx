@@ -8,11 +8,19 @@ import { Results } from "./pages/Results";
 import { History } from "./pages/History";
 import { Pricing } from "./pages/Pricing";
 import { Welcome } from "./pages/Welcome";
+import { Legal, SiteFooter } from "./pages/Legal";
+import { isLegalPage, type LegalPage } from "./config/legalPages";
 import { AlertTriangle } from "lucide-react";
 import { LogoMark } from "./components/ui";
 import { isSupabaseConfigured, isServiceRoleKey } from "./supabaseClient";
 
-type Page = "landing" | "auth" | "dashboard" | "results" | "history" | "pricing" | "welcome";
+type Page = "landing" | "auth" | "dashboard" | "results" | "history" | "pricing" | "welcome" | LegalPage;
+
+/** Policy pages get their own link (e.g. /#/privacy) so Razorpay and visitors can open them directly. */
+const pageFromHash = (): Page | null => {
+  const id = window.location.hash.replace(/^#\/?/, "");
+  return isLegalPage(id) ? id : null;
+};
 
 const SupabaseWarning: React.FC = () => {
   return (
@@ -75,7 +83,7 @@ const ServiceKeyWarning: React.FC = () => (
 
 const AppContent: React.FC = () => {
   const { user, loading } = useAuth();
-  const [currentPage, setCurrentPage] = useState<Page>("landing");
+  const [currentPage, setCurrentPage] = useState<Page>(() => pageFromHash() ?? "landing");
   const [analysisResult, setAnalysisResult] = useState<any>(null);
 
   // Basic Router Guards
@@ -94,7 +102,7 @@ const AppContent: React.FC = () => {
     if (user) {
       const hasSeenWelcome = localStorage.getItem(`hasSeenWelcome_${user.id}`);
       if (!hasSeenWelcome) {
-        if (currentPage !== "welcome" && currentPage !== "pricing") {
+        if (currentPage !== "welcome" && currentPage !== "pricing" && !isLegalPage(currentPage)) {
           setCurrentPage("welcome");
         }
       } else {
@@ -104,6 +112,25 @@ const AppContent: React.FC = () => {
       }
     }
   }, [user, loading, currentPage]);
+
+  // Keep the address bar in sync with policy pages, and follow back/forward.
+  useEffect(() => {
+    const onHash = () => {
+      const p = pageFromHash();
+      if (p) setCurrentPage(p);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  useEffect(() => {
+    if (isLegalPage(currentPage)) {
+      if (pageFromHash() !== currentPage) window.location.hash = `/${currentPage}`;
+      window.scrollTo(0, 0);
+    } else if (window.location.hash) {
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }, [currentPage]);
 
   // Reset scroll lock on page change
   useEffect(() => {
@@ -148,7 +175,9 @@ const AppContent: React.FC = () => {
           />
         )}
         {currentPage === "pricing" && <Pricing setCurrentPage={setCurrentPage} />}
+        {isLegalPage(currentPage) && <Legal page={currentPage} setCurrentPage={setCurrentPage} />}
       </main>
+      {currentPage !== "landing" && <SiteFooter setCurrentPage={setCurrentPage} />}
     </div>
   );
 };

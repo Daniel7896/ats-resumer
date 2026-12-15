@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { ArrowRight, ArrowDown, Laptop, Lock, Trash2, CreditCard } from "lucide-react";
 import { Reveal, ScanDoc, ScoreDial, useInView, Wordmark } from "../components/ui";
+import { LEGAL_PAGES } from "../config/legalPages";
 
 interface LandingProps {
   setCurrentPage: (page: any) => void;
@@ -140,7 +141,7 @@ export const Landing: React.FC<LandingProps> = ({ setCurrentPage }) => {
               <Num n="03" />
               <h3 className="mt-5 text-2xl">Bullets that sound sharper</h3>
               <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
-                Your experience rewritten with strong verbs and numbers. Edit it, then print or export it.
+                Your experience rewritten with strong verbs and numbers. Edit it, then download it as Word or PDF.
               </p>
               <RewriteDemo />
             </Reveal>
@@ -233,6 +234,9 @@ export const Landing: React.FC<LandingProps> = ({ setCurrentPage }) => {
           <div className="flex flex-wrap items-center gap-6 text-sm text-slate-500">
             <button onClick={() => setCurrentPage("pricing")} className="hover:text-ink">Pricing</button>
             <button onClick={() => setCurrentPage("auth")} className="hover:text-ink">Sign in</button>
+            {LEGAL_PAGES.map((l) => (
+              <button key={l.id} onClick={() => setCurrentPage(l.id)} className="hover:text-ink">{l.label}</button>
+            ))}
             <span>© {new Date().getFullYear()} ATS Resumer · Made in India</span>
           </div>
         </div>
