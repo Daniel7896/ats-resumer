@@ -8,20 +8,21 @@ import { Results } from "./pages/Results";
 import { History } from "./pages/History";
 import { Pricing } from "./pages/Pricing";
 import { Welcome } from "./pages/Welcome";
-import { Loader2, AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
+import { LogoMark } from "./components/ui";
 import { isSupabaseConfigured, isServiceRoleKey } from "./supabaseClient";
 
 type Page = "landing" | "auth" | "dashboard" | "results" | "history" | "pricing" | "welcome";
 
 const SupabaseWarning: React.FC = () => {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-12">
-      <div className="max-w-md w-full space-y-8 glass-panel border border-slate-200 rounded-3xl p-8 shadow-xl text-center">
+    <div className="min-h-screen flex items-center justify-center px-4 py-12">
+      <div className="max-w-md w-full space-y-8 card p-8 text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 border border-amber-200 text-amber-600">
           <AlertTriangle className="h-7 w-7" />
         </div>
         <div className="space-y-3">
-          <h2 className="font-display text-2xl font-black text-slate-900">Supabase Connection Required</h2>
+          <h2 className="font-display text-3xl text-slate-900">Supabase Connection Required</h2>
           <p className="text-sm text-slate-500 leading-relaxed">
             It looks like your local environment is not yet connected to Supabase. To run this project, configure your project keys in a <code>.env</code> file.
           </p>
@@ -57,12 +58,12 @@ VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5c...`}
 };
 
 const ServiceKeyWarning: React.FC = () => (
-  <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-12">
-    <div className="max-w-md w-full space-y-4 rounded-3xl border border-rose-200 bg-white p-8 text-center shadow-xl">
+  <div className="min-h-screen flex items-center justify-center px-4 py-12">
+    <div className="max-w-md w-full space-y-4 card p-8 text-center">
       <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 text-rose-600">
         <AlertTriangle className="h-7 w-7" />
       </div>
-      <h2 className="font-display text-2xl font-black text-slate-900">Unsafe Supabase key</h2>
+      <h2 className="font-display text-3xl text-slate-900">Unsafe Supabase key</h2>
       <p className="text-sm leading-relaxed text-slate-500">
         This site was built with a <code>service_role</code> key in <code>VITE_SUPABASE_ANON_KEY</code>.
         That key would give every visitor full database access, so the app will not start.
@@ -112,17 +113,17 @@ const AppContent: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex h-screen w-screen items-center justify-center bg-slate-50">
-        <div className="text-center space-y-4">
-          <Loader2 className="mx-auto h-10 w-10 text-teal-600 animate-spin" />
-          <p className="text-sm font-semibold text-slate-500 animate-pulse-slow">Loading workspace context...</p>
+      <div className="flex h-screen w-screen items-center justify-center">
+        <div className="flex flex-col items-center gap-5">
+          <div className="animate-pulse-slow"><LogoMark className="h-12 w-12" /></div>
+          <p className="eyebrow">Opening your workspace</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col">
       <Navbar currentPage={currentPage} setCurrentPage={setCurrentPage} />
       <main className="flex-grow">
         {currentPage === "landing" && <Landing setCurrentPage={setCurrentPage} />}

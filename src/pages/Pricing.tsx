@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { supabase, supabaseUrl, supabaseAnonKey, razorpayKeyId } from "../supabaseClient";
-import { Check, ArrowRight, Loader2, Award, Zap, Gift, Coins } from "lucide-react";
+import { Check, ArrowRight, Loader2 } from "lucide-react";
 
 interface CreditPack {
   id: string;
@@ -209,7 +209,7 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
           email: user.email || ""
         },
         theme: {
-          color: "#0d9488"
+          color: "#17201B"
         },
         modal: {
           ondismiss: function () {
@@ -237,159 +237,135 @@ export const Pricing: React.FC<PricingProps> = ({ setCurrentPage }) => {
 
   const lowestPerCredit = packs && packs.length > 0 ? Math.min(...packs.map((p) => p.price / p.credits)) : null;
 
-  const packIcon = (index: number) =>
-    index === 0 ? <Zap className="h-6 w-6 text-teal-600" /> : <Award className="h-6 w-6 text-amber-500" />;
-
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
-
-      {/* Title */}
-      <div className="text-center max-w-3xl mx-auto mb-16">
-        <h2 className="font-display text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
-          Pay Only for What You Use
-        </h2>
-        <p className="mt-4 text-base sm:text-lg text-slate-500">
-          No subscription. Buy a pack of credits once and use them whenever you apply. One analysis uses one credit, and credits never expire.
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 lg:py-16">
+      <div className="rise mx-auto max-w-2xl text-center">
+        <p className="eyebrow">Pricing</p>
+        <h1 className="mt-4 text-5xl sm:text-6xl leading-[1]">
+          Pay per scan. <em className="marker is-on">Never</em> per month.
+        </h1>
+        <p className="mt-5 text-lg text-slate-600">
+          Buy a pack once and use it whenever you apply. One scan uses one credit, and credits never expire.
         </p>
 
         {user && credits !== null && (
-          <div className="mt-6 inline-flex items-center space-x-2 rounded-full bg-teal-50 border border-teal-200 px-4 py-1.5 text-sm text-teal-800">
-            <Coins className="h-4 w-4" />
-            <span>
-              You have <strong>{credits}</strong> credit{credits === 1 ? "" : "s"}
-            </span>
-          </div>
+          <p className="mt-6 inline-flex items-center gap-2 rounded-full border border-ink/15 bg-sheet px-4 py-1.5 text-sm text-ink">
+            <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />
+            You have <strong className="font-semibold tabular-nums">{credits}</strong> credit{credits === 1 ? "" : "s"}
+          </p>
         )}
 
         {successMsg && (
-          <div className="mt-8 inline-flex items-center space-x-2 rounded-2xl bg-emerald-50 border border-emerald-200 px-6 py-3 text-sm text-emerald-800 shadow-sm">
-            <span className="font-semibold">{successMsg}</span>
+          <div role="status" className="pop mt-6 rounded-2xl border border-teal-200 bg-teal-50 px-6 py-3 text-sm font-medium text-teal-800">
+            {successMsg}
           </div>
         )}
-
         {(errorMsg || loadError) && (
-          <div className="mt-8 inline-flex items-center space-x-2 rounded-2xl bg-rose-50 border border-rose-200 px-6 py-3 text-sm text-rose-800 shadow-sm">
-            <span className="font-semibold">{errorMsg || loadError}</span>
+          <div role="alert" className="pop mt-6 rounded-2xl border border-pen/25 bg-rose-50 px-6 py-3 text-sm font-medium text-rose-800">
+            {errorMsg || loadError}
           </div>
         )}
       </div>
 
-      {/* Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-stretch max-w-5xl mx-auto">
-        {/* Free credits card */}
-        <div className="relative flex flex-col justify-between rounded-3xl p-8 glass-panel border border-slate-200 shadow-sm">
-          <div className="space-y-6 text-left">
-            <div className="flex justify-between items-center">
-              <h3 className="font-display text-xl font-bold uppercase tracking-wide text-slate-800">Free</h3>
-              <Gift className="h-6 w-6 text-slate-400" />
-            </div>
-            <div className="flex items-baseline text-slate-900">
-              <span className="font-display text-5xl font-black">₹0</span>
-            </div>
-            <p className="text-sm text-slate-500">Try it out before you buy anything.</p>
-            <ul className="space-y-4 pt-6 border-t border-slate-100">
-              <PackFeature>
-                {signupCredits !== null ? `${signupCredits} free credits when you sign up` : "Free credits when you sign up"}
-              </PackFeature>
-              <PackFeature>Full keyword gap reports</PackFeature>
-              <PackFeature>AI tailored resume, download as Word & PDF</PackFeature>
-            </ul>
+      <div className="mx-auto mt-14 grid max-w-5xl grid-cols-1 items-stretch gap-6 md:grid-cols-3">
+        {/* Free */}
+        <div className="rise card flex flex-col p-7" style={{ "--d": "80ms" } as React.CSSProperties}>
+          <h2 className="text-3xl">Free</h2>
+          <p className="mt-1 text-sm text-slate-500">Try it before you buy anything.</p>
+          <div className="mt-6 flex items-baseline gap-1.5">
+            <span className="font-display text-6xl leading-none text-ink">₹0</span>
           </div>
-          <div className="pt-8">
-            <button
-              onClick={() => setCurrentPage(user ? "dashboard" : "auth")}
-              className="w-full flex items-center justify-center space-x-1.5 rounded-2xl py-3.5 text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all"
-            >
-              <span>{user ? "Use my credits" : "Sign up free"}</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
+          <ul className="mt-7 space-y-3 border-t border-ink/10 pt-6">
+            <PackFeature>{signupCredits !== null ? `${signupCredits} free scans when you sign up` : "Free scans when you sign up"}</PackFeature>
+            <PackFeature>Full keyword report</PackFeature>
+            <PackFeature>Rewritten resume you can edit, print or save as PDF</PackFeature>
+          </ul>
+          <button onClick={() => setCurrentPage(user ? "dashboard" : "auth")} className="btn btn-line mt-auto w-full !mt-8">
+            {user ? "Use my credits" : "Sign up free"}
+            <ArrowRight className="btn-arrow h-4 w-4" />
+          </button>
         </div>
 
-        {packs === null && !loadError && (
-          <div className="md:col-span-2 flex items-center justify-center text-slate-400">
-            <Loader2 className="h-6 w-6 animate-spin" />
-          </div>
-        )}
+        {packs === null && !loadError &&
+          [0, 1].map((i) => (
+            <div key={i} className="card flex flex-col gap-4 p-7" aria-busy="true">
+              <div className="skeleton h-8 w-28" />
+              <div className="skeleton h-4 w-40" />
+              <div className="skeleton mt-4 h-14 w-32" />
+              <div className="skeleton mt-6 h-3 w-full" />
+              <div className="skeleton h-3 w-5/6" />
+              <div className="skeleton h-3 w-4/6" />
+              <div className="skeleton mt-auto h-12 w-full rounded-full" />
+            </div>
+          ))}
 
         {(packs ?? []).map((pack, index) => {
           const perCredit = pack.price / pack.credits;
           const isBestValue = lowestPerCredit !== null && (packs?.length ?? 0) > 1 && perCredit === lowestPerCredit;
+          const dark = pack.highlight;
           return (
             <div
               key={pack.id}
-              className={`relative flex flex-col justify-between rounded-3xl p-8 transition-all glass-panel border ${
-                pack.highlight
-                  ? "border-teal-500 ring-2 ring-teal-500/20 shadow-lg"
-                  : "border-slate-200 shadow-sm hover:border-slate-300"
+              className={`rise relative flex flex-col p-7 transition-transform duration-300 hover:-translate-y-1 ${
+                dark ? "rounded-2xl bg-ink text-paper shadow-[0_30px_60px_-30px_rgba(23,32,27,.8)]" : "card"
               }`}
+              style={{ "--d": `${160 + index * 80}ms` } as React.CSSProperties}
             >
-              {pack.highlight && (
-                <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-teal-600 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
-                  {isBestValue ? "Best Value" : "Most Popular"}
+              {dark && (
+                <span className="absolute -top-3 right-6 rounded-full bg-marker px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-ink">
+                  {isBestValue ? "Best value" : "Most popular"}
                 </span>
               )}
+              <h2 className={`text-3xl ${dark ? "!text-paper" : ""}`}>{pack.name}</h2>
+              <p className={`mt-1 text-sm ${dark ? "text-paper/60" : "text-slate-500"}`}>{pack.description || `${pack.credits} scans, use them anytime.`}</p>
 
-              <div className="space-y-6 text-left">
-                <div className="flex justify-between items-center">
-                  <h3 className="font-display text-xl font-bold uppercase tracking-wide text-slate-800">{pack.name}</h3>
-                  {packIcon(index)}
-                </div>
-
-                <div>
-                  <div className="flex items-baseline text-slate-900">
-                    <span className="font-display text-5xl font-black">₹{pack.price}</span>
-                    <span className="ml-2 text-sm font-semibold text-slate-400">one-time</span>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-400">
-                    {pack.credits} credits · ₹{perCredit.toFixed(perCredit < 10 ? 2 : 0)} per analysis
-                  </p>
-                </div>
-
-                {pack.description && <p className="text-sm text-slate-500">{pack.description}</p>}
-
-                <ul className="space-y-4 pt-6 border-t border-slate-100">
-                  <PackFeature>{pack.credits} resume analyses</PackFeature>
-                  <PackFeature>Credits never expire</PackFeature>
-                  <PackFeature>Failed analyses are refunded</PackFeature>
-                  <PackFeature>Full history saved</PackFeature>
-                </ul>
+              <div className="mt-6 flex items-baseline gap-2">
+                <span className="font-display text-6xl leading-none">₹{pack.price}</span>
+                <span className={`text-sm ${dark ? "text-paper/50" : "text-slate-400"}`}>one time</span>
               </div>
+              <p className={`mt-2 font-mono text-xs ${dark ? "text-marker" : "text-slate-500"}`}>
+                {pack.credits} credits · ₹{perCredit.toFixed(perCredit < 10 ? 2 : 0)} per scan
+              </p>
 
-              <div className="pt-8">
-                <button
-                  onClick={() => handleBuyPack(pack)}
-                  disabled={buyingPack !== null}
-                  className="w-full flex items-center justify-center space-x-1.5 rounded-2xl py-3.5 text-sm font-bold shadow-md transition-all bg-teal-600 hover:bg-teal-700 text-white shadow-teal-500/10 disabled:opacity-60"
-                >
-                  {buyingPack === pack.id ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin text-white" />
-                      <span>Processing...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>{user ? `Buy ${pack.credits} credits` : "Get Started"}</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </>
-                  )}
-                </button>
-              </div>
+              <ul className={`mt-7 space-y-3 border-t pt-6 ${dark ? "border-paper/15" : "border-ink/10"}`}>
+                <PackFeature dark={dark}>{pack.credits} resume scans</PackFeature>
+                <PackFeature dark={dark}>Credits never expire</PackFeature>
+                <PackFeature dark={dark}>Failed scans are refunded</PackFeature>
+                <PackFeature dark={dark}>Every report saved to History</PackFeature>
+              </ul>
+
+              <button
+                onClick={() => handleBuyPack(pack)}
+                disabled={buyingPack !== null}
+                className={`btn w-full !mt-8 mt-auto ${dark ? "btn-marker" : "btn-ink"}`}
+              >
+                {buyingPack === pack.id ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Opening checkout
+                  </>
+                ) : (
+                  <>
+                    {user ? `Buy ${pack.credits} credits` : "Get started"}
+                    <ArrowRight className="btn-arrow h-4 w-4" />
+                  </>
+                )}
+              </button>
             </div>
           );
         })}
       </div>
 
-      <p className="mt-10 text-center text-xs text-slate-400">
-        Payments are processed securely by Razorpay. Credits are added as soon as your payment is confirmed.
+      <p className="mt-12 text-center text-sm text-slate-500">
+        Payments are handled by Razorpay (UPI, cards, netbanking). Credits are added as soon as the payment is confirmed.
       </p>
     </div>
   );
 };
 
-const PackFeature: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <li className="flex items-start space-x-3 text-sm">
-    <Check className="h-4.5 w-4.5 text-teal-600 flex-shrink-0 mt-0.5" />
-    <span className="text-slate-600 font-medium">{children}</span>
+const PackFeature: React.FC<{ children: React.ReactNode; dark?: boolean }> = ({ children, dark }) => (
+  <li className="flex items-start gap-3 text-[14.5px]">
+    <Check className={`mt-0.5 h-4 w-4 flex-shrink-0 ${dark ? "text-marker" : "text-teal-600"}`} strokeWidth={2.5} />
+    <span className={dark ? "text-paper/85" : "text-slate-700"}>{children}</span>
   </li>
 );

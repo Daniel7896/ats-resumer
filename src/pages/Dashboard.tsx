@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { extractText } from "../utils/fileParser";
-import { Upload, FileText, ChevronRight, AlertCircle, Sparkles, Loader2, Coins } from "lucide-react";
+import { FileText, AlertCircle, ArrowRight, Check } from "lucide-react";
+import { PaperStack, ScanDoc } from "../components/ui";
 import { supabase } from "../supabaseClient";
 
 interface CreditTransaction {
@@ -26,7 +27,7 @@ interface DashboardProps {
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({ setCurrentPage, setAnalysisResult }) => {
-  const { session, user, credits, refreshProfile } = useAuth();
+  const { session, user, profile, credits, refreshProfile } = useAuth();
   
   const [file, setFile] = useState<File | null>(null);
   const [jobDescription, setJobDescription] = useState("");
@@ -222,203 +223,117 @@ export const Dashboard: React.FC<DashboardProps> = ({ setCurrentPage, setAnalysi
 
   const isLimitReached = credits !== null && credits <= 0;
 
-  // ─── Rich animated loading screen ───────────────────────────────────────────
+  const firstName = (profile?.full_name || user?.user_metadata?.full_name || "").trim().split(/\s+/)[0];
+  const jdLength = jobDescription.trim().length;
+  const jdQuality = jdLength === 0 ? null : jdLength < 250 ? "short" : "good";
+  const ready = !!file && jdLength > 0 && !isLimitReached;
+
+  // ─── Analysing screen ──────────────────────────────────────────────────────
   if (loading) {
     const steps = [
-      { label: "Extracting resume text",       done: loadProgress > 12 },
-      { label: "Parsing sections & keywords",   done: loadProgress > 30 },
-      { label: "Matching against job posting",  done: loadProgress > 55 },
-      { label: "Scoring ATS compatibility",     done: loadProgress > 75 },
-      { label: "Rewriting & formatting output", done: loadProgress > 90 },
+      { label: "Reading your resume",           done: loadProgress > 12 },
+      { label: "Finding sections and skills",   done: loadProgress > 30 },
+      { label: "Comparing with the job post",   done: loadProgress > 55 },
+      { label: "Scoring the match",             done: loadProgress > 75 },
+      { label: "Rewriting your bullets",        done: loadProgress > 90 },
     ];
     const currentTip = ATS_TIPS[tipIndex];
 
     return (
-      <div className="flex flex-col items-center justify-center min-h-[85vh] px-4 py-10">
-        <div className="w-full max-w-lg space-y-6">
+      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 lg:py-16">
+        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-2">
+          <div className="order-2 lg:order-1 flex justify-center">
+            <ScanDoc filename={file?.name ?? "resume.pdf"} periodMs={5200} showScore={false} abstract />
+          </div>
 
-          {/* ── Orbital animation + title ── */}
-          <div className="glass-card border border-slate-200 rounded-3xl p-8 shadow-2xl text-center space-y-6">
-
-            {/* Orbital rings */}
-            <div className="relative mx-auto flex h-32 w-32 items-center justify-center">
-              {/* Outer spinning dashed ring */}
-              <div
-                className="animate-spin-ring absolute inset-0 rounded-full"
-                style={{
-                  border: "2px dashed rgba(13,148,136,0.25)",
-                  borderTopColor: "rgba(13,148,136,0.7)",
-                }}
-              />
-              {/* Inner counter-spinning ring */}
-              <div
-                className="animate-spin-ring-reverse absolute inset-4 rounded-full"
-                style={{
-                  border: "2px dashed rgba(94,234,212,0.3)",
-                  borderBottomColor: "rgba(94,234,212,0.8)",
-                }}
-              />
-              {/* Orbiting dot 1 */}
-              <div className="animate-orbit absolute h-3 w-3 rounded-full bg-teal-400 shadow-lg shadow-teal-400/50" />
-              {/* Orbiting dot 2 (offset) */}
-              <div
-                className="animate-orbit-reverse absolute h-2 w-2 rounded-full bg-teal-200 shadow shadow-teal-300/50"
-                style={{ animationDelay: "-2s" }}
-              />
-              {/* Centre icon */}
-              <div className="relative z-10 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-500 to-teal-700 shadow-xl shadow-teal-600/30">
-                <Sparkles className="h-7 w-7 text-white" />
-                <span className="absolute -top-2 -right-2 flex h-6 w-6 items-center justify-center rounded-full bg-white border-2 border-teal-500 text-[9px] font-extrabold text-teal-700 tracking-tight">
-                  AI
-                </span>
-              </div>
+          <div className="order-1 lg:order-2 space-y-8" aria-live="polite">
+            <div>
+              <p className="eyebrow flex items-center gap-2">
+                <span className="live-dot h-1.5 w-1.5 rounded-full bg-teal-500" /> Scanning
+              </p>
+              <h2 className="mt-3 text-4xl sm:text-5xl leading-[1.05]">
+                Reading it the way <em>an ATS would.</em>
+              </h2>
+              <p className="mt-3 text-slate-500">This usually takes under a minute. Keep this tab open.</p>
             </div>
 
             <div>
-              <h3 className="font-display text-2xl font-bold text-slate-900">Analyzing Your Resume</h3>
-              <p className="mt-1.5 text-sm text-slate-500">{loadingStep || "AI is working hard — this usually takes under 90 seconds"}</p>
-              {/* Typing dots */}
-              <div className="mt-3 flex items-center justify-center space-x-1.5">
-                <div className="float-dot-1 h-2 w-2 rounded-full bg-teal-500" />
-                <div className="float-dot-2 h-2 w-2 rounded-full bg-teal-400" />
-                <div className="float-dot-3 h-2 w-2 rounded-full bg-teal-300" />
+              <div className="flex justify-between font-mono text-xs text-slate-500">
+                <span>{loadingStep || "Working"}</span>
+                <span className="tabular-nums">{Math.round(loadProgress)}%</span>
+              </div>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-paper-deep">
+                <div className="h-full rounded-full bg-ink transition-[width] duration-700 ease-out" style={{ width: `${loadProgress}%` }} />
               </div>
             </div>
 
-            {/* Progress bar */}
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs font-semibold text-slate-400">
-                <span>Progress</span>
-                <span>{Math.round(loadProgress)}%</span>
-              </div>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                <div
-                  className="h-full rounded-full progress-shimmer transition-all duration-700 ease-out"
-                  style={{ width: `${loadProgress}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Step checklist */}
-            <div className="space-y-2 text-left">
+            <ol className="space-y-3">
               {steps.map((step, i) => {
                 const isActive = !step.done && (i === 0 || steps[i - 1].done);
                 return (
-                  <div key={i} className="flex items-center space-x-3">
-                    <div
-                      className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition-all duration-500 ${
-                        step.done
-                          ? "bg-teal-500 text-white"
-                          : isActive
-                          ? "border-2 border-teal-400 bg-teal-50 text-teal-600"
-                          : "border-2 border-slate-200 bg-white text-slate-300"
-                      }`}
-                    >
-                      {step.done ? "✓" : i + 1}
-                    </div>
+                  <li key={i} className="flex items-center gap-3">
                     <span
-                      className={`text-xs font-medium transition-colors duration-300 ${
-                        step.done
-                          ? "text-teal-700 line-through decoration-teal-300"
-                          : isActive
-                          ? "text-slate-800"
-                          : "text-slate-400"
+                      className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[11px] font-mono transition-all duration-500 ${
+                        step.done ? "bg-marker text-ink" : isActive ? "border border-ink text-ink" : "border border-ink/15 text-slate-400"
                       }`}
                     >
+                      {step.done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : i + 1}
+                    </span>
+                    <span className={`text-[15px] transition-colors ${step.done ? "text-slate-500" : isActive ? "text-ink font-medium caret" : "text-slate-400"}`}>
                       {step.label}
                     </span>
-                    {isActive && (
-                      <Loader2 className="h-3.5 w-3.5 text-teal-500 animate-spin flex-shrink-0" />
-                    )}
-                  </div>
+                  </li>
                 );
               })}
+            </ol>
+
+            <div key={tipIndex} className={`${tipAnimClass} rounded-2xl border border-ink/10 bg-sheet p-5`}>
+              <div className="flex items-center justify-between">
+                <span className="eyebrow">While you wait · tip {tipIndex + 1} of {ATS_TIPS.length}</span>
+              </div>
+              <p className="mt-2 font-display text-xl text-ink">{currentTip.title}</p>
+              <p className="mt-1 text-sm leading-relaxed text-slate-600">{currentTip.body}</p>
             </div>
           </div>
-
-          {/* ── Cycling tip card ── */}
-          <div
-            key={tipIndex}
-            className={`${tipAnimClass} glass-card border border-teal-100 rounded-2xl p-5 shadow-lg bg-gradient-to-br from-teal-50/80 to-white`}
-          >
-            <div className="flex items-start space-x-4">
-              <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-teal-500/10 text-xl border border-teal-100">
-                {currentTip.icon}
-              </div>
-              <div>
-                <div className="flex items-center space-x-2 mb-1">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-teal-600">ATS Insight</span>
-                  <span className="text-[10px] text-slate-400">{tipIndex + 1}/{ATS_TIPS.length}</span>
-                </div>
-                <p className="text-sm font-bold text-slate-800">{currentTip.title}</p>
-                <p className="mt-1 text-xs text-slate-500 leading-relaxed">{currentTip.body}</p>
-              </div>
-            </div>
-            {/* Tip progress dots */}
-            <div className="mt-4 flex justify-center space-x-1.5">
-              {ATS_TIPS.map((_, i) => (
-                <div
-                  key={i}
-                  className={`h-1.5 rounded-full transition-all duration-500 ${
-                    i === tipIndex ? "w-5 bg-teal-500" : "w-1.5 bg-slate-200"
-                  }`}
-                />
-              ))}
-            </div>
-          </div>
-
         </div>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
       {/* Header */}
-      <div className="mb-8 text-center md:text-left">
-        <h2 className="font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-          AI Resume Analyzer & Tailor
-        </h2>
-        <p className="mt-2 text-sm sm:text-base text-slate-500">
-          Upload your resume and paste the target job description to reveal matches and missing keywords.
+      <div className="mb-10 rise">
+        <p className="eyebrow">New scan</p>
+        <h1 className="mt-3 text-4xl sm:text-5xl leading-[1.05]">
+          {firstName ? <>Let's tailor this one, <em className="capitalize">{firstName}.</em></> : <>Let's tailor this <em>one.</em></>}
+        </h1>
+        <p className="mt-3 max-w-xl text-slate-600">
+          Add your resume and the job you're applying for. We'll show what matches, what's missing, and a rewrite.
         </p>
       </div>
 
-      {/* Warning if limit reached */}
       {isLimitReached && (
-        <div className="mb-8 flex flex-col md:flex-row items-center justify-between gap-4 rounded-2xl bg-amber-50 border border-amber-200 p-5 shadow-sm">
-          <div className="flex items-start space-x-3.5 text-left">
-            <AlertCircle className="h-6 w-6 text-amber-600 flex-shrink-0 mt-0.5" />
+        <div className="rise mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-pen/25 bg-rose-50 p-5">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="h-5 w-5 text-pen flex-shrink-0 mt-0.5" />
             <div>
-              <h4 className="font-bold text-amber-900 text-sm md:text-base">You're out of credits</h4>
-              <p className="text-xs md:text-sm text-amber-800 mt-1">
-                Each analysis uses one credit. Buy a credit pack to keep going. Credits never expire.
-              </p>
+              <h4 className="font-sans font-semibold text-rose-800">You're out of credits</h4>
+              <p className="text-sm text-rose-700/90 mt-0.5">Each scan uses one credit. Packs start small and credits never expire.</p>
             </div>
           </div>
-          <button
-            onClick={() => setCurrentPage("pricing")}
-            className="w-full md:w-auto flex items-center justify-center space-x-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs uppercase tracking-wide px-4 py-2.5 shadow-md shadow-amber-500/10 transition-colors"
-          >
-            <span>Buy Credits</span>
-            <ChevronRight className="h-4 w-4" />
+          <button onClick={() => setCurrentPage("pricing")} className="btn btn-ink !py-2.5 shrink-0">
+            Get credits <ArrowRight className="btn-arrow h-4 w-4" />
           </button>
         </div>
       )}
 
-      {/* Main Form Fields */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
-        
-        {/* Input panel */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5 lg:gap-8">
+        {/* Inputs */}
         <div className="lg:col-span-3 space-y-6">
-          <div className="glass-card border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
-            <h3 className="font-display font-bold text-slate-900 text-lg flex items-center space-x-2">
-              <FileText className="h-5 w-5 text-teal-600" />
-              <span>1. Upload Resume</span>
-            </h3>
+          <section className="card p-6 sm:p-7 rise" style={{ "--d": "60ms" } as React.CSSProperties}>
+            <StepHeading n={1} title="Your resume" done={!!file} />
 
-            {/* File uploader */}
             {!file ? (
               <div
                 onDragEnter={handleDrag}
@@ -426,145 +341,129 @@ export const Dashboard: React.FC<DashboardProps> = ({ setCurrentPage, setAnalysi
                 onDragLeave={handleDrag}
                 onDrop={handleDrop}
                 onClick={triggerUploadClick}
-                className={`relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center cursor-pointer transition-all ${
-                  dragActive
-                    ? "border-teal-500 bg-teal-50/50"
-                    : "border-slate-200 bg-slate-50/50 hover:border-slate-300 hover:bg-slate-50"
+                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && triggerUploadClick()}
+                role="button"
+                tabIndex={0}
+                className={`group mt-5 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-all duration-300 ${
+                  dragActive ? "border-ink bg-marker-soft scale-[1.01]" : "border-ink/15 bg-paper/60 hover:border-ink/35 hover:bg-paper"
                 }`}
               >
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleFileChange}
-                  accept=".pdf,.docx,.txt"
-                  className="hidden"
-                />
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white shadow-sm border border-slate-100 text-slate-400 mb-4">
-                  <Upload className="h-6 w-6" />
-                </div>
-                <div className="font-semibold text-slate-800 text-sm">Drag & drop your resume file</div>
-                <p className="text-xs text-slate-400 mt-1.5">Supports PDF, DOCX or TXT (Max 5MB)</p>
+                <input type="file" ref={fileInputRef} onChange={handleFileChange} accept=".pdf,.docx,.txt" className="hidden" />
+                <PaperStack className={`h-20 w-20 transition-transform duration-500 ${dragActive ? "-translate-y-2 rotate-3" : "group-hover:-translate-y-1"}`} />
+                <p className="mt-4 font-medium text-ink">{dragActive ? "Drop it here" : "Drop your resume here, or click to browse"}</p>
+                <p className="mt-1 font-mono text-xs text-slate-400">PDF · DOCX · TXT · up to 5 MB</p>
               </div>
             ) : (
-              <div className="flex items-center justify-between rounded-xl border border-slate-200 p-4 bg-slate-50/50">
-                <div className="flex items-center space-x-3.5 min-w-0">
-                  <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-teal-50 border border-teal-100 text-teal-600">
+              <div className="pop mt-5 flex items-center justify-between gap-4 rounded-2xl border border-ink/10 bg-paper/60 p-4">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-ink text-marker">
                     <FileText className="h-5 w-5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-slate-800">{file.name}</div>
-                    <div className="text-xs text-slate-400 mt-0.5">
-                      {(file.size / 1024).toFixed(1)} KB • Ready to extract
-                    </div>
+                    <div className="truncate font-medium text-ink">{file.name}</div>
+                    <div className="mt-0.5 font-mono text-xs text-slate-500">{(file.size / 1024).toFixed(1)} KB · ready</div>
                   </div>
                 </div>
-                <button
-                  onClick={removeFile}
-                  className="text-xs font-semibold text-rose-600 hover:text-rose-700 transition-colors p-1"
-                >
-                  Remove
+                <button onClick={removeFile} className="flex-shrink-0 rounded-full px-3 py-1.5 text-sm text-slate-500 hover:bg-ink/5 hover:text-ink transition-colors">
+                  Replace
                 </button>
               </div>
             )}
-          </div>
+          </section>
 
-          {/* Job description field */}
-          <div className="glass-card border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
-            <h3 className="font-display font-bold text-slate-900 text-lg flex items-center space-x-2">
-              <Sparkles className="h-5 w-5 text-teal-600" />
-              <span>2. Paste Job Description</span>
-            </h3>
-            
-            <div>
-              <textarea
-                value={jobDescription}
-                onChange={(e) => setJobDescription(e.target.value)}
-                placeholder="Paste the target job description here..."
-                rows={8}
-                className="block w-full rounded-2xl border border-slate-200 bg-slate-50/50 p-4 text-sm text-slate-950 placeholder-slate-400 focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-500 transition-all resize-none"
-              />
-              <div className="flex justify-between items-center text-xs text-slate-400 mt-2 px-1">
-                <span>Provide as much detail as possible.</span>
-                <span>{jobDescription.length} characters</span>
-              </div>
+          <section className="card p-6 sm:p-7 rise" style={{ "--d": "120ms" } as React.CSSProperties}>
+            <StepHeading n={2} title="The job post" done={jdLength > 0} />
+            <textarea
+              value={jobDescription}
+              onChange={(e) => setJobDescription(e.target.value)}
+              placeholder={"Paste the full job description here.\n\nTip: include the skills, tools and responsibilities sections. More detail means a sharper match."}
+              rows={9}
+              className="field mt-5 block resize-y p-4 leading-relaxed"
+            />
+            <div className="mt-2 flex items-center justify-between px-1 text-xs">
+              <span className={jdQuality === "short" ? "text-amber-700" : jdQuality === "good" ? "text-teal-700" : "text-slate-400"}>
+                {jdQuality === "short" ? "A bit short. Paste the whole post if you can." : jdQuality === "good" ? "Good amount of detail." : "The more you paste, the better the match."}
+              </span>
+              <span className="font-mono text-slate-400 tabular-nums">{jobDescription.length.toLocaleString()} chars</span>
             </div>
-          </div>
+          </section>
         </div>
 
-        {/* Info panel */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Credit balance */}
-          <div className="glass-card border border-slate-200 rounded-3xl p-6 shadow-sm space-y-5">
-            <h4 className="font-display font-bold text-slate-900">Your Credits</h4>
-
-            <div className="rounded-2xl bg-teal-50/50 border border-teal-100 p-4 flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <Coins className="h-7 w-7 text-teal-600" />
-                <div>
-                  <div className="text-xs text-slate-400 uppercase tracking-wider font-bold">Balance</div>
-                  <div className="font-display text-2xl font-black text-slate-800 mt-0.5">
-                    {credits ?? "–"}
-                    <span className="ml-1 text-sm font-semibold text-slate-400">
-                      credit{credits === 1 ? "" : "s"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <button
-                onClick={() => setCurrentPage("pricing")}
-                className="text-xs font-bold text-teal-600 hover:text-teal-700 transition-colors"
-              >
-                Buy Credits
+        {/* Side panel */}
+        <aside className="lg:col-span-2 space-y-6 lg:sticky lg:top-24 self-start">
+          <section className="rise rounded-2xl bg-ink p-6 text-paper shadow-[0_24px_48px_-28px_rgba(23,32,27,.8)]" style={{ "--d": "180ms" } as React.CSSProperties}>
+            <div className="flex items-start justify-between">
+              <p className="eyebrow !text-paper/50">Credits</p>
+              <button onClick={() => setCurrentPage("pricing")} className="text-sm text-marker hover:underline underline-offset-4">
+                Get more
               </button>
             </div>
-
-            <p className="text-xs text-slate-400">
-              One analysis uses one credit. If an analysis fails, the credit is refunded. Credits never expire.
-            </p>
+            <div className="mt-3 flex items-baseline gap-2">
+              <span className="font-display text-6xl leading-none tabular-nums">{credits ?? "–"}</span>
+              <span className="text-paper/60">{credits === 1 ? "scan left" : "scans left"}</span>
+            </div>
+            <p className="mt-3 text-sm text-paper/55">One scan uses one credit. Failed scans are refunded. Credits never expire.</p>
 
             {activity.length > 0 && (
-              <div className="space-y-2 pt-2 border-t border-slate-100">
-                <div className="text-xs text-slate-400 uppercase tracking-wider font-bold">Recent activity</div>
-                <ul className="space-y-1.5">
-                  {activity.map((t) => (
-                    <li key={t.id} className="flex justify-between items-center text-xs">
-                      <span className="text-slate-500 truncate pr-3">
-                        {CREDIT_REASON_LABELS[t.reason] ?? t.reason}
-                        <span className="text-slate-300">
-                          {" · "}
-                          {new Date(t.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
-                        </span>
+              <ul className="mt-5 space-y-2 border-t border-paper/10 pt-4">
+                {activity.map((t) => (
+                  <li key={t.id} className="flex items-center justify-between text-sm">
+                    <span className="truncate pr-3 text-paper/70">
+                      {CREDIT_REASON_LABELS[t.reason] ?? t.reason}
+                      <span className="text-paper/35">
+                        {" · "}
+                        {new Date(t.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
                       </span>
-                      <span className={`font-bold ${t.delta > 0 ? "text-emerald-600" : "text-slate-600"}`}>
-                        {t.delta > 0 ? `+${t.delta}` : t.delta}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+                    </span>
+                    <span className={`font-mono tabular-nums ${t.delta > 0 ? "text-marker" : "text-paper/60"}`}>
+                      {t.delta > 0 ? `+${t.delta}` : t.delta}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             )}
-          </div>
+          </section>
 
-          {/* Action validation panel */}
-          <div className="glass-card border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+          <section className="card p-6 rise" style={{ "--d": "240ms" } as React.CSSProperties}>
+            <ul className="space-y-2.5 text-sm">
+              <ReadyItem ok={!!file}>Resume added</ReadyItem>
+              <ReadyItem ok={jdLength > 0}>Job post pasted</ReadyItem>
+              <ReadyItem ok={!isLimitReached && credits !== null}>A credit to spend</ReadyItem>
+            </ul>
+
             {errorMsg && (
-              <div className="flex items-start space-x-2.5 rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-800">
-                <AlertCircle className="h-5 w-5 text-rose-600 flex-shrink-0 mt-0.5" />
+              <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-pen/25 bg-rose-50 p-3.5 text-sm text-rose-800">
+                <AlertCircle className="h-4 w-4 text-pen flex-shrink-0 mt-0.5" />
                 <span>{errorMsg}</span>
               </div>
             )}
 
-            <button
-              onClick={handleAnalyze}
-              disabled={!file || !jobDescription.trim() || isLimitReached}
-              className="w-full flex items-center justify-center space-x-2 rounded-2xl bg-teal-600 py-4 text-base font-bold text-white shadow-lg shadow-teal-500/20 hover:bg-teal-700 hover:shadow-teal-600/35 transition-all disabled:opacity-50 disabled:shadow-none"
-            >
-              <span>Start Analysis</span>
-              <ChevronRight className="h-5 w-5" />
+            <button onClick={handleAnalyze} disabled={!ready} className={`btn w-full mt-6 !py-4 !text-base ${ready ? "btn-marker" : "btn-line"}`}>
+              Scan my resume
+              <ArrowRight className="btn-arrow h-4 w-4" />
             </button>
-          </div>
-        </div>
+            <p className="mt-2.5 text-center font-mono text-[11px] text-slate-400">Uses 1 credit</p>
+          </section>
+        </aside>
       </div>
     </div>
   );
 };
+
+const StepHeading: React.FC<{ n: number; title: string; done: boolean }> = ({ n, title, done }) => (
+  <div className="flex items-center gap-3">
+    <span className={`flex h-7 w-7 items-center justify-center rounded-full font-mono text-xs transition-colors duration-300 ${done ? "bg-marker text-ink" : "border border-ink/20 text-slate-500"}`}>
+      {done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : n}
+    </span>
+    <h2 className="text-2xl">{title}</h2>
+  </div>
+);
+
+const ReadyItem: React.FC<{ ok: boolean; children: React.ReactNode }> = ({ ok, children }) => (
+  <li className={`flex items-center gap-2.5 transition-colors ${ok ? "text-ink" : "text-slate-400"}`}>
+    <span className={`flex h-4.5 w-4.5 items-center justify-center rounded-full transition-all duration-300 ${ok ? "bg-teal-600 text-paper scale-100" : "border border-ink/20 scale-90"}`}>
+      {ok && <Check className="h-3 w-3" strokeWidth={3} />}
+    </span>
+    {children}
+  </li>
+);

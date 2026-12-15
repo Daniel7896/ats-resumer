@@ -1,369 +1,290 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { FileText, Cpu, ArrowRight, ShieldAlert, Sparkles, Check, AlertCircle } from "lucide-react";
+import { ArrowRight, ArrowDown, Laptop, Lock, Trash2, CreditCard } from "lucide-react";
+import { Reveal, ScanDoc, ScoreDial, useInView, Wordmark } from "../components/ui";
 
 interface LandingProps {
   setCurrentPage: (page: any) => void;
 }
 
+const ROLES = [
+  "Frontend Developer", "Java Backend", "Data Analyst", "SDE 1", "Full-Stack (MERN)", "QA Automation",
+  "Android Developer", "DevOps Trainee", "Business Analyst", "Cloud Support", "Python Developer", "UI/UX Intern",
+];
+
 export const Landing: React.FC<LandingProps> = ({ setCurrentPage }) => {
   const { user } = useAuth();
+  const [heroOn, setHeroOn] = useState(false);
 
-  const handleCTA = () => {
-    if (user) {
-      setCurrentPage("dashboard");
-    } else {
-      setCurrentPage("auth");
-    }
-  };
+  useEffect(() => {
+    const id = setTimeout(() => setHeroOn(true), 350);
+    return () => clearTimeout(id);
+  }, []);
 
-  // Circular Score track variables (matches Results.tsx styling, but static for Hero preview)
-  const r = 36;
-  const circ = 2 * Math.PI * r;
-  const targetScore = 88;
-  const offset = circ - (targetScore / 100) * circ;
+  const handleCTA = () => setCurrentPage(user ? "dashboard" : "auth");
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#F7F5F0] text-[#3D4A47] font-sans relative overflow-hidden">
-      
-      {/* ─── WATERMARK BACKGROUND (Signature Motif) ─── */}
-      <div className="absolute top-1/4 left-[-100px] w-[500px] h-[500px] pointer-events-none opacity-[0.03] select-none z-0">
-        <svg viewBox="0 0 100 100" className="w-full h-full text-[#1A7A6E] stroke-current fill-none">
-          <circle cx="50" cy="50" r="45" strokeWidth="1" strokeDasharray="30 15" />
-        </svg>
-      </div>
-      <div className="absolute top-2/3 right-[-150px] w-[600px] h-[600px] pointer-events-none opacity-[0.02] select-none z-0">
-        <svg viewBox="0 0 100 100" className="w-full h-full text-[#1A7A6E] stroke-current fill-none">
-          <circle cx="50" cy="50" r="48" strokeWidth="0.5" />
-        </svg>
-      </div>
+    <div className="relative overflow-x-clip">
+      {/* ─── HERO ─────────────────────────────────────────── */}
+      <section className="relative">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-10 pb-20 sm:pt-16 lg:pt-20 lg:pb-28">
+          <div className="grid grid-cols-1 items-center gap-14 lg:grid-cols-12 lg:gap-10">
+            <div className="lg:col-span-6 xl:col-span-6">
+              <p className="eyebrow rise flex items-center gap-2">
+                <span className="h-px w-6 bg-slate-400" />
+                For freshers and early-career tech roles
+              </p>
 
-      {/* Hero Section */}
-      <section className="relative pt-12 pb-16 sm:pt-20 sm:pb-24 z-10">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          
-          {/* Top Announcement */}
-          <div className="flex justify-center mb-8">
-            <div className="inline-flex items-center space-x-2 rounded-none border border-[#1A7A6E]/30 bg-[#1A7A6E]/5 px-3 py-1 text-xs font-mono tracking-wider text-[#1A7A6E] uppercase">
-              <Sparkles className="h-3.5 w-3.5 text-[#1A7A6E]" />
-              <span>Calibrated for Indian Fresher & Tech Roles</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
-            
-            {/* Left Side: Headline & Copy */}
-            <div className="lg:col-span-5 text-left space-y-6">
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-normal leading-[1.1] text-[#0B2E33] tracking-tight">
-                Every resume gets scored before a human sees it.
+              <h1 className="rise mt-6 text-[3.1rem] leading-[0.98] sm:text-[4.4rem] lg:text-[5.2rem] tracking-[-0.02em]" style={{ "--d": "80ms" } as React.CSSProperties}>
+                A robot reads your resume{" "}
+                <em className={`marker ${heroOn ? "is-on" : ""}`}>before</em>{" "}
+                any recruiter does.
               </h1>
-              
-              <p className="text-base sm:text-lg leading-relaxed text-[#3D4A47]">
-                Upload your resume and target job description. Identify critical keyword gaps, view precise system metrics, and export a calibrated, rewritten version designed to match recruitment databases.
+
+              <p className="rise mt-7 max-w-xl text-lg leading-relaxed text-slate-600" style={{ "--d": "160ms" } as React.CSSProperties}>
+                Most companies filter applications with an ATS first. Drop in your resume and the job post. In about a minute
+                you'll see your match score, the exact keywords you're missing, and a rewritten resume you can send.
               </p>
 
-              {/* CTAs */}
-              <div className="pt-2 flex flex-row items-center gap-4">
-                <button
-                  onClick={handleCTA}
-                  className="inline-flex items-center justify-center rounded-none bg-[#1A7A6E] px-6 py-3.5 text-sm font-semibold text-[#F7F5F0] hover:bg-[#156157] transition-colors tracking-wide font-mono"
-                >
-                  GET STARTED FREE
-                  <ArrowRight className="ml-2 h-4 w-4" />
+              <div className="rise mt-9 flex flex-col gap-3 sm:flex-row sm:items-center" style={{ "--d": "240ms" } as React.CSSProperties}>
+                <button onClick={handleCTA} className="btn btn-marker !px-6 !py-3.5 !text-base">
+                  Scan my resume free
+                  <ArrowRight className="btn-arrow h-4 w-4" />
                 </button>
-                
-                <button
-                  onClick={() => setCurrentPage("pricing")}
-                  className="inline-flex items-center justify-center rounded-none border border-[#0B2E33]/30 bg-transparent px-6 py-3.5 text-sm font-semibold text-[#0B2E33] hover:bg-[#0B2E33]/5 transition-colors tracking-wide font-mono"
-                >
-                  VIEW PRICING
+                <button onClick={() => setCurrentPage("pricing")} className="btn btn-line !px-6 !py-3.5 !text-base">
+                  See pricing
                 </button>
               </div>
+
+              <ul className="rise mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-500" style={{ "--d": "320ms" } as React.CSSProperties}>
+                <li className="flex items-center gap-2"><Dot /> Free scans when you sign up</li>
+                <li className="flex items-center gap-2"><Dot /> No card needed</li>
+                <li className="flex items-center gap-2"><Dot /> PDF or DOCX</li>
+              </ul>
             </div>
 
-            {/* Right Side: Before/After Split Layout (Visual Priority) */}
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-6 relative">
-              
-              {/* Card 1: Before (Failed / Flawed Document) */}
-              <div className="bg-[#FBFBFA] border border-[#C8590D]/30 shadow-[4px_4px_0px_rgba(200,89,13,0.08)] p-5 relative overflow-hidden flex flex-col justify-between h-[360px]">
-                
-                {/* Status indicator */}
-                <div className="flex items-center justify-between border-b border-slate-200/60 pb-3 mb-4">
-                  <span className="font-mono text-[10px] tracking-wider text-[#C8590D] uppercase font-bold flex items-center gap-1">
-                    <AlertCircle className="h-3 w-3" /> UNREADABLE (42%)
-                  </span>
-                  <span className="text-[10px] font-mono text-slate-400">ORIGINAL.PDF</span>
-                </div>
-
-                {/* Excerpt with annotations */}
-                <div className="space-y-4 flex-1">
-                  <div className="border-l border-slate-200 pl-3 py-1">
-                    <h4 className="font-display text-base font-bold text-[#0B2E33]">Amit Sharma</h4>
-                    <p className="text-[10px] font-mono text-slate-400 mt-0.5">Software Engineer Aspirant</p>
-                  </div>
-
-                  <div className="space-y-3 font-serif text-xs text-slate-500 leading-normal">
-                    <div className="relative group">
-                      <span className="line-through decoration-[#C8590D] decoration-2 text-slate-400">
-                        Responsible for building web pages using JavaScript and HTML.
-                      </span>
-                      <div className="text-[9px] font-mono text-[#C8590D] bg-[#C8590D]/5 border border-[#C8590D]/20 px-2 py-0.5 mt-1 inline-block">
-                        ⚠️ Weak passive verb. Missing React & TypeScript tags.
-                      </div>
-                    </div>
-
-                    <div className="relative group">
-                      <span className="line-through decoration-[#C8590D] decoration-2 text-slate-400">
-                        Helped team with APIs and database queries in college project.
-                      </span>
-                      <div className="text-[9px] font-mono text-[#C8590D] bg-[#C8590D]/5 border border-[#C8590D]/20 px-2 py-0.5 mt-1 inline-block">
-                        ⚠️ Vague. Lacks metrics. Add REST APIs or PostgreSQL.
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="text-[10px] font-mono text-slate-400 border-t border-slate-200/60 pt-3">
-                  Score below 50% fails baseline filter.
+            <div className="relative lg:col-span-6 flex justify-center lg:justify-end">
+              <div className="rise relative w-full max-w-[440px]" style={{ "--d": "200ms" } as React.CSSProperties}>
+                <ScanDoc />
+                {/* red-pen sticky note */}
+                <div className="hidden sm:block absolute -bottom-16 right-2 sm:-right-6 lg:-left-24 lg:right-auto lg:-bottom-24 w-52 rotate-[-4deg] rounded-md bg-[#FFF6D6] px-4 py-3 shadow-[0_14px_30px_-16px_rgba(23,32,27,.5)] border border-[#EADFB5]">
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-pen">Fix this</p>
+                  <p className="mt-1 text-[13px] leading-snug text-ink">
+                    Name the test tool. <span className="italic">"Wrote unit tests in Jest"</span> beats "wrote tests".
+                  </p>
                 </div>
               </div>
-
-              {/* Card 2: After (Corrected / Parsed Document) */}
-              <div className="bg-[#FBFBFA] border border-[#1A7A6E]/30 shadow-[4px_4px_0px_rgba(26,122,110,0.08)] p-5 relative overflow-hidden flex flex-col justify-between h-[360px]">
-                
-                {/* Status indicator */}
-                <div className="flex items-center justify-between border-b border-slate-200/60 pb-3 mb-4">
-                  <span className="font-mono text-[10px] tracking-wider text-[#1A7A6E] uppercase font-bold flex items-center gap-1">
-                    <Check className="h-3 w-3" /> MATCH FOUND (88%)
-                  </span>
-                  <span className="text-[10px] font-mono text-slate-400">REWRITTEN.MD</span>
-                </div>
-
-                {/* Score & Excerpt */}
-                <div className="space-y-4 flex-1">
-                  
-                  {/* Miniature Score Gauge */}
-                  <div className="flex items-center gap-4 bg-[#1A7A6E]/5 border border-[#1A7A6E]/15 p-2.5">
-                    <div className="relative w-12 h-12 flex-shrink-0">
-                      <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                        <circle cx="50" cy="50" r={r} fill="none" stroke="#e2e8f0" strokeWidth="8" />
-                        <circle
-                          cx="50" cy="50" r={r} fill="none"
-                          stroke="#1A7A6E" strokeWidth="8" strokeDasharray={circ} strokeDashoffset={offset}
-                        />
-                      </svg>
-                      <div className="absolute inset-0 flex items-center justify-center font-mono text-xs font-bold text-[#0B2E33]">
-                        88%
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] font-mono font-bold text-[#0B2E33] uppercase">ATS COMPATIBLE</div>
-                      <div className="text-[9px] text-[#3D4A47] mt-0.5">Matched key skills successfully.</div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3 font-serif text-xs text-[#3D4A47] leading-normal">
-                    <div>
-                      <span className="font-sans font-semibold text-[#1A7A6E]">• </span>
-                      <span>
-                        <strong>Architected</strong> responsive user interfaces using <strong>React</strong> and <strong>TypeScript</strong>, improving load speeds.
-                      </span>
-                    </div>
-
-                    <div>
-                      <span className="font-sans font-semibold text-[#1A7A6E]">• </span>
-                      <span>
-                        <strong>Engineered</strong> high-throughput <strong>REST APIs</strong> and database schemas in a collaborative project ecosystem.
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* monospaced keyword tags */}
-                <div className="flex flex-wrap gap-1 border-t border-slate-200/60 pt-3">
-                  <span className="font-mono text-[9px] bg-[#1A7A6E]/10 text-[#1A7A6E] border border-[#1A7A6E]/20 px-1.5 py-0.2">React</span>
-                  <span className="font-mono text-[9px] bg-[#1A7A6E]/10 text-[#1A7A6E] border border-[#1A7A6E]/20 px-1.5 py-0.2">TypeScript</span>
-                  <span className="font-mono text-[9px] bg-[#1A7A6E]/10 text-[#1A7A6E] border border-[#1A7A6E]/20 px-1.5 py-0.2">REST APIs</span>
-                </div>
-              </div>
-
             </div>
+          </div>
 
+          <div className="mt-16 hidden lg:flex justify-center">
+            <a href="#what-you-get" className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-slate-400 hover:text-ink transition-colors">
+              <ArrowDown className="h-3.5 w-3.5 animate-bounce" /> See what you get
+            </a>
           </div>
         </div>
       </section>
 
-      {/* Features Grid Section */}
-      <section className="bg-[#F2EFE9] border-y border-[#0B2E33]/10 py-16 sm:py-20 z-10">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          
-          <div className="text-center max-w-3xl mx-auto space-y-4">
-            <h2 className="text-3xl font-display font-normal text-[#0B2E33] tracking-tight">
-              Calibrated metrics to guide your application
+      {/* ─── ROLES MARQUEE ───────────────────────────────── */}
+      <section className="border-y border-ink/10 bg-paper-deep/60 py-5" aria-label="Roles we are tuned for">
+        <div className="flex items-center gap-6">
+          <p className="eyebrow shrink-0 pl-4 sm:pl-8 hidden sm:block">Tuned for</p>
+          <div className="relative flex-1 overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]">
+            <div className="marquee flex w-max gap-3">
+              {[...ROLES, ...ROLES].map((r, i) => (
+                <span key={i} className="whitespace-nowrap rounded-full border border-ink/15 bg-sheet px-4 py-1.5 text-sm text-slate-600">
+                  {r}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ─── WHAT YOU GET ────────────────────────────────── */}
+      <section id="what-you-get" className="scroll-mt-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-24 sm:py-32">
+          <Reveal className="max-w-2xl">
+            <p className="eyebrow">What you get back</p>
+            <h2 className="mt-4 text-4xl sm:text-5xl leading-[1.05]">
+              Not a vague grade. <em className="text-slate-500">A to-do list for this exact job.</em>
             </h2>
-            <p className="text-base text-[#3D4A47] max-w-2xl mx-auto">
-              Modern resume screens reject files with unformatted tables, missing skill tokens, or vague descriptions. Our system exposes exactly what needs formatting.
-            </p>
-          </div>
+          </Reveal>
 
-          <div className="mx-auto mt-12 max-w-5xl grid grid-cols-1 md:grid-cols-3 gap-8">
-            
-            {/* Feature 1 */}
-            <div className="bg-[#F7F5F0] border border-[#0B2E33]/15 p-8 relative flex flex-col justify-between">
-              <div>
-                <div className="flex h-10 w-10 items-center justify-center border border-[#1A7A6E]/20 bg-[#1A7A6E]/5 text-[#1A7A6E] mb-6">
-                  <FileText className="h-5 w-5" />
+          <div className="mt-16 grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <Reveal delay={0} className="card p-7 flex flex-col">
+              <Num n="01" />
+              <h3 className="mt-5 text-2xl">A score you can act on</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
+                See how closely your resume matches this role, on a 0 to 100 scale, and what's pulling it down.
+              </p>
+              <div className="mt-auto pt-8 flex items-center gap-5">
+                <InViewDial score={74} />
+                <div className="space-y-1.5 text-sm">
+                  <p className="text-amber-700 font-medium">Good, with gaps</p>
+                  <p className="text-slate-500 leading-snug">Add 3 missing skills to cross 80.</p>
                 </div>
-                <h3 className="text-lg font-display font-bold text-[#0B2E33] mb-3">ATS Compatibility Score</h3>
-                <p className="text-xs leading-relaxed text-[#3D4A47]">
-                  Receive an immediate quantitative calculation matching your profile against the target description. No vague estimates — only logical keyword ratio scoring.
-                </p>
               </div>
-            </div>
+            </Reveal>
 
-            {/* Feature 2 */}
-            <div className="bg-[#F7F5F0] border border-[#0B2E33]/15 p-8 relative flex flex-col justify-between">
-              <div>
-                <div className="flex h-10 w-10 items-center justify-center border border-[#1A7A6E]/20 bg-[#1A7A6E]/5 text-[#1A7A6E] mb-6">
-                  <ShieldAlert className="h-5 w-5" />
-                </div>
-                <h3 className="text-lg font-display font-bold text-[#0B2E33] mb-3">Keyword Gap Mapping</h3>
-                <p className="text-xs leading-relaxed text-[#3D4A47]">
-                  Cross-reference required skills, tools, and certifications listed in the JD. Missing terms are identified instantly so you can weave them in where truthful.
-                </p>
-              </div>
-            </div>
+            <Reveal delay={120} className="card p-7 flex flex-col">
+              <Num n="02" />
+              <h3 className="mt-5 text-2xl">The exact words you're missing</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
+                Skills, tools and certifications from the job post, split into what you have and what the ATS can't find.
+              </p>
+              <KeywordDemo />
+            </Reveal>
 
-            {/* Feature 3 */}
-            <div className="bg-[#F7F5F0] border border-[#0B2E33]/15 p-8 relative flex flex-col justify-between">
-              <div>
-                <div className="flex h-10 w-10 items-center justify-center border border-[#1A7A6E]/20 bg-[#1A7A6E]/5 text-[#1A7A6E] mb-6">
-                  <Cpu className="h-5 w-5" />
-                </div>
-                <h3 className="text-lg font-display font-bold text-[#0B2E33] mb-3">Targeted AI Bullet Reframing</h3>
-                <p className="text-xs leading-relaxed text-[#3D4A47]">
-                  Acquire professional alternative phrasing emphasizing strong verbs and metrics. Clean formatting makes bullet points directly scannable for screeners.
-                </p>
-              </div>
-            </div>
-
+            <Reveal delay={240} className="card p-7 flex flex-col">
+              <Num n="03" />
+              <h3 className="mt-5 text-2xl">Bullets that sound sharper</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
+                Your experience rewritten with strong verbs and numbers. Edit it, then print or export it.
+              </p>
+              <RewriteDemo />
+            </Reveal>
           </div>
         </div>
       </section>
 
-      {/* Security & Data Trust Section */}
-      <section className="bg-[#F7F5F0] border-b border-[#0B2E33]/10 py-16 sm:py-20 z-10">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto space-y-4 mb-12">
-            <div className="inline-flex items-center space-x-2 rounded-none border border-[#1A7A6E]/30 bg-[#1A7A6E]/5 px-3 py-1 text-xs font-mono tracking-wider text-[#1A7A6E] uppercase">
-              <ShieldAlert className="h-3.5 w-3.5 text-[#1A7A6E]" />
-              <span>Enterprise-Grade Security</span>
-            </div>
-            <h2 className="text-3xl font-display font-normal text-[#0B2E33] tracking-tight">
-              Your data is 100% safe and secure
+      {/* ─── HOW IT WORKS ────────────────────────────────── */}
+      <section className="bg-ink text-paper relative overflow-hidden">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-24 sm:py-28">
+          <Reveal className="max-w-2xl">
+            <p className="eyebrow !text-paper/50">How it works</p>
+            <h2 className="mt-4 text-4xl sm:text-5xl leading-[1.05] !text-paper">
+              Three steps. <em className="text-marker">About a minute.</em>
             </h2>
-            <p className="text-base text-[#3D4A47] max-w-2xl mx-auto">
-              We prioritize your privacy above all else. Your resume and personal information are strictly isolated and protected from end to end.
-            </p>
-          </div>
+          </Reveal>
 
-          <div className="mx-auto max-w-5xl grid grid-cols-1 md:grid-cols-2 gap-8">
-            {/* Security Card 1 */}
-            <div className="bg-[#FBFBFA] border border-[#0B2E33]/15 p-8 relative flex flex-col justify-between">
-              <div>
-                <h3 className="text-lg font-display font-bold text-[#0B2E33] mb-3">No Data Leakage & Zero AI Training</h3>
-                <p className="text-xs leading-relaxed text-[#3D4A47]">
-                  Your uploaded resumes are never used to train public LLM models. All analyses are handled in secure, isolated sandboxes and data is strictly associated with your verified account.
-                </p>
-              </div>
-            </div>
+          <ol className="mt-16 grid grid-cols-1 gap-10 md:grid-cols-3 md:gap-8 relative">
+            <div aria-hidden className="hidden md:block absolute top-7 left-[8%] right-[8%] border-t border-dashed border-paper/20" />
+            {[
+              { t: "Drop your resume", d: "PDF or DOCX. The text is pulled out right in your browser." },
+              { t: "Paste the job post", d: "The full description works best: skills, tools, responsibilities." },
+              { t: "Fix and send", d: "Check your score, add what's missing, and export the rewrite." },
+            ].map((s, i) => (
+              <Reveal as="li" key={i} delay={i * 140} className="relative">
+                <span className="relative z-10 flex h-14 w-14 items-center justify-center rounded-full border border-paper/25 bg-ink font-display text-2xl text-marker">
+                  {i + 1}
+                </span>
+                <h3 className="mt-6 text-2xl !text-paper">{s.t}</h3>
+                <p className="mt-2 max-w-xs text-[15px] leading-relaxed text-paper/65">{s.d}</p>
+              </Reveal>
+            ))}
+          </ol>
+        </div>
+      </section>
 
-            {/* Security Card 2 */}
-            <div className="bg-[#FBFBFA] border border-[#0B2E33]/15 p-8 relative flex flex-col justify-between">
-              <div>
-                <h3 className="text-lg font-display font-bold text-[#0B2E33] mb-3">SQL Injection Prevention & RLS</h3>
-                <p className="text-xs leading-relaxed text-[#3D4A47]">
-                  Our backend uses Supabase Row-Level Security (RLS) policies. Database queries are fully parameterized, ensuring complete immunity to SQL injection vulnerabilities and strictly preventing cross-user data leakage.
-                </p>
-              </div>
-            </div>
+      {/* ─── PRIVACY (plain, honest) ─────────────────────── */}
+      <section>
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-24 sm:py-32">
+          <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
+            <Reveal className="lg:col-span-5">
+              <p className="eyebrow">Your data</p>
+              <h2 className="mt-4 text-4xl sm:text-5xl leading-[1.05]">What happens to your resume.</h2>
+              <p className="mt-5 max-w-md text-[15px] leading-relaxed text-slate-600">
+                A resume has your phone number, email and work history on it. Here's exactly where it goes, in plain words.
+              </p>
+            </Reveal>
 
-            {/* Security Card 3 */}
-            <div className="bg-[#FBFBFA] border border-[#0B2E33]/15 p-8 relative flex flex-col justify-between">
-              <div>
-                <h3 className="text-lg font-display font-bold text-[#0B2E33] mb-3">Server-Side Credit Checks</h3>
-                <p className="text-xs leading-relaxed text-[#3D4A47]">
-                  Credit balances are checked and charged atomically in secure server-side Edge Functions, and payments are verified with Razorpay before any credits are added. Failed analyses are refunded automatically.
-                </p>
-              </div>
-            </div>
-
-            {/* Security Card 4 */}
-            <div className="bg-[#FBFBFA] border border-[#0B2E33]/15 p-8 relative flex flex-col justify-between">
-              <div>
-                <h3 className="text-lg font-display font-bold text-[#0B2E33] mb-3">Encrypted API Gateway</h3>
-                <p className="text-xs leading-relaxed text-[#3D4A47]">
-                  All communications between the React client, Supabase backend, and Gemini AI endpoints are encrypted using standard HTTPS/TLS protocols. Your API keys and credentials are never exposed to the browser.
-                </p>
-              </div>
+            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-10">
+              {[
+                { icon: Laptop, t: "Opened on your device", d: "Your PDF or DOCX is read in your own browser. The original file is never uploaded or stored." },
+                { icon: Lock, t: "Only you can see reports", d: "The text is sent over HTTPS to our server and Google's Gemini AI to be scored. Saved reports are locked to your account by database rules." },
+                { icon: Trash2, t: "Delete anytime", d: "Remove any saved report from your History page whenever you like." },
+                { icon: CreditCard, t: "Payments by Razorpay", d: "Card and UPI details go straight to Razorpay. We never see or store them." },
+              ].map((x, i) => (
+                <Reveal key={i} delay={i * 90}>
+                  <x.icon className="h-5 w-5 text-ink" strokeWidth={1.6} />
+                  <h3 className="mt-4 font-sans text-base font-semibold text-ink">{x.t}</h3>
+                  <p className="mt-1.5 text-[14.5px] leading-relaxed text-slate-600">{x.d}</p>
+                </Reveal>
+              ))}
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3 Simple Steps */}
-      <section className="py-16 sm:py-20 bg-[#F7F5F0] z-10">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center space-y-12">
-          
-          <h2 className="text-3xl font-display font-normal text-[#0B2E33] tracking-tight">
-            The Analysis Process
-          </h2>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-12 max-w-4xl mx-auto relative">
-            
-            {/* Step 1 */}
-            <div className="flex flex-col items-center space-y-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[#0B2E33]/20 bg-transparent text-[#0B2E33] font-mono text-base font-bold">
-                01
-              </div>
-              <h3 className="text-base font-mono font-bold tracking-tight text-[#0B2E33]">UPLOAD & TARGET</h3>
-              <p className="text-xs text-[#3D4A47] max-w-xs leading-relaxed">
-                Drag and drop your PDF resume and paste the job description text into the workspace.
-              </p>
-            </div>
-
-            {/* Step 2 */}
-            <div className="flex flex-col items-center space-y-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[#0B2E33]/20 bg-transparent text-[#0B2E33] font-mono text-base font-bold">
-                02
-              </div>
-              <h3 className="text-base font-mono font-bold tracking-tight text-[#0B2E33]">CALIBRATE PROFILE</h3>
-              <p className="text-xs text-[#3D4A47] max-w-xs leading-relaxed">
-                Our edge function matches keyword overlap and validates scores against an AI drift rubric.
-              </p>
-            </div>
-
-            {/* Step 3 */}
-            <div className="flex flex-col items-center space-y-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[#0B2E33]/20 bg-transparent text-[#0B2E33] font-mono text-base font-bold">
-                03
-              </div>
-              <h3 className="text-base font-mono font-bold tracking-tight text-[#0B2E33]">EDIT & EXPORT</h3>
-              <p className="text-xs text-[#3D4A47] max-w-xs leading-relaxed">
-                Refine recommendations inside the editor, verify formatting, and print or export.
-              </p>
-            </div>
-
+      {/* ─── FINAL CTA ───────────────────────────────────── */}
+      <section className="px-4 sm:px-6 lg:px-8 pb-24">
+        <Reveal className="mx-auto max-w-7xl overflow-hidden rounded-3xl bg-marker relative">
+          <div className="relative px-8 py-14 sm:px-14 sm:py-20 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-10">
+            <h2 className="max-w-2xl text-4xl sm:text-6xl leading-[1] text-ink">
+              Your next application deserves a second look.
+            </h2>
+            <button onClick={handleCTA} className="btn btn-ink !px-7 !py-4 !text-base shrink-0 self-start lg:self-auto">
+              Scan my resume free
+              <ArrowRight className="btn-arrow h-4 w-4" />
+            </button>
           </div>
-        </div>
+          <svg aria-hidden className="absolute -right-10 -top-10 h-64 w-64 text-ink/10" viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeWidth="1" strokeDasharray="2 4" />
+            <circle cx="50" cy="50" r="32" fill="none" stroke="currentColor" strokeWidth="1" />
+          </svg>
+        </Reveal>
       </section>
 
-      {/* Footer */}
-      <footer className="mt-auto border-t border-[#0B2E33]/10 bg-[#F2EFE9] py-10 text-center text-xs text-[#3D4A47] z-10 font-mono">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <p>© 2026 ATS Resumer. System calibrated for high-precision resume scoring.</p>
+      {/* ─── FOOTER ──────────────────────────────────────── */}
+      <footer className="border-t border-ink/10">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+          <Wordmark onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} />
+          <div className="flex flex-wrap items-center gap-6 text-sm text-slate-500">
+            <button onClick={() => setCurrentPage("pricing")} className="hover:text-ink">Pricing</button>
+            <button onClick={() => setCurrentPage("auth")} className="hover:text-ink">Sign in</button>
+            <span>© {new Date().getFullYear()} ATS Resumer · Made in India</span>
+          </div>
         </div>
       </footer>
+    </div>
+  );
+};
+
+const Dot = () => <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />;
+
+const Num: React.FC<{ n: string }> = ({ n }) => <span className="font-mono text-xs text-slate-400">{n}</span>;
+
+const InViewDial: React.FC<{ score: number }> = ({ score }) => {
+  const [ref, inView] = useInView<HTMLDivElement>({ threshold: 0.5 });
+  return (
+    <div ref={ref}>
+      <ScoreDial score={inView ? score : 0} size={92} stroke={8} showLabel={false} />
+    </div>
+  );
+};
+
+const KeywordDemo: React.FC = () => {
+  const [ref, inView] = useInView<HTMLDivElement>({ threshold: 0.4 });
+  const hit = ["React", "TypeScript", "REST APIs", "Git"];
+  const miss = ["Jest", "Redux", "CI/CD"];
+  return (
+    <div ref={ref} className="mt-auto pt-8 space-y-3">
+      <div className="flex flex-wrap gap-1.5">
+        {hit.map((k, i) => (
+          <span key={k} className={`chip chip-match ${inView ? "pop" : "opacity-0"}`} style={{ "--d": `${i * 90}ms` } as React.CSSProperties}>✓ {k}</span>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {miss.map((k, i) => (
+          <span key={k} className={`chip chip-miss ${inView ? "pop" : "opacity-0"}`} style={{ "--d": `${400 + i * 90}ms` } as React.CSSProperties}>+ {k}</span>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const RewriteDemo: React.FC = () => {
+  const [ref, inView] = useInView<HTMLDivElement>({ threshold: 0.5 });
+  return (
+    <div ref={ref} className="mt-auto pt-8 space-y-3 text-[13.5px] leading-snug">
+      <p className="text-slate-400">
+        <span className={`pen-strike ${inView ? "is-on" : ""}`}>Helped the team with APIs in a college project.</span>
+      </p>
+      <p className={`rounded-lg bg-paper px-3 py-2.5 text-ink border border-ink/10 transition-all duration-700 ${inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"}`} style={{ transitionDelay: "500ms" }}>
+        <strong className="font-semibold">Built</strong> 6 REST APIs in Node.js for a campus app used by{" "}
+        <strong className="font-semibold">2,000 students</strong>.
+      </p>
     </div>
   );
 };
