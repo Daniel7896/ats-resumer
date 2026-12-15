@@ -35,7 +35,7 @@ export const Welcome: React.FC<WelcomeProps> = ({ setCurrentPage }) => {
           {[
             ["Add your resume", "PDF or DOCX. It's read right in your browser."],
             ["Paste a real job post", "A specific posting gives a much sharper score than a generic one."],
-            ["Fix and export", "Work in the missing keywords and download the rewrite."],
+            ["Fix and export", "Work in the missing keywords and download the rewrite as Word or PDF."],
           ].map(([t, d], i) => (
             <div key={t} className="rise card p-5" style={{ "--d": `${180 + i * 90}ms` } as React.CSSProperties}>
               <span className="font-mono text-xs text-slate-400">0{i + 1}</span>
