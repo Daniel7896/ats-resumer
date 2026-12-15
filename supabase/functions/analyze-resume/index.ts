@@ -1,6 +1,7 @@
 // Deno Edge Function: analyze-resume
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.8";
+import { findIntroducedKeywords, verifyKeywordMatches } from "../_shared/keywordEvidence.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -195,7 +196,7 @@ Follow these steps IN ORDER to derive ats_score:
 
 STEP A: Extract every distinct keyword, tool, skill, framework, certification, and domain term from the job description. Count them — call this JD_TOTAL.
 
-STEP B: For each JD keyword, check if an equivalent term exists in the resume (allow synonyms: e.g. "k8s" = "Kubernetes", "ML" = "Machine Learning"). Count matches — call this MATCHED.
+STEP B: For each JD keyword, check if an equivalent term is written in the Candidate Resume above (allow synonyms: e.g. "k8s" = "Kubernetes", "ML" = "Machine Learning"). Only the original resume counts — never your rewrite, and never skills the candidate "probably" has. Count matches — call this MATCHED.
 
 STEP C: Calculate keyword_ratio = MATCHED / JD_TOTAL (as a percentage).
 
@@ -216,18 +217,21 @@ STEP F: Final score = ROUND(keyword_ratio + title_bonus + experience_adjustment)
 Return ONLY the final integer in ats_score — do NOT include your reasoning steps.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-TASK 2 — matched_keywords
+TASK 2 — matched_evidence
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-List every keyword, tool, framework, certification, and domain term from the JD that IS present in the resume.
+For every keyword, tool, framework, certification, and domain term from the JD that IS written in the Candidate Resume above, return one item:
+- keyword:      the JD's exact spelling (e.g. "Node.js" not "nodejs")
+- resume_quote: the words from the Candidate Resume that show it, copied character-for-character (a few words, e.g. "ReactJS" or "unit tests with Jest")
 Rules:
-- Use the JD's exact spelling (e.g. "Node.js" not "nodejs")
-- Include synonyms that match (e.g. include "React" if resume says "ReactJS")
+- Synonyms count only when the resume actually uses the synonym — quote it (e.g. keyword "React", resume_quote "ReactJS")
+- Do NOT include a keyword because it is related to something the candidate did, because they "probably" know it, or because you will mention it in the rewrite. If you cannot quote it from the resume, it belongs in missing_keywords.
+- Every quote is checked against the resume text; matches whose quote is not found are discarded.
 - Be exhaustive — do not skip minor matches
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 TASK 3 — missing_keywords
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-List every keyword, tool, skill, and certification from the JD that is ABSENT from the resume.
+List every keyword, tool, skill, and certification from the JD that is ABSENT from the Candidate Resume (everything you could not quote in TASK 2).
 Rules:
 - Prioritise critical/required skills over nice-to-haves
 - Keep the list focused (max 15 items) — only genuinely missing terms
@@ -238,8 +242,8 @@ TASK 4 — section_feedback (3 keys: summary, experience, skills)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 For each key write 2–4 concise, specific, actionable sentences. Reference actual terms from the JD.
 - summary:    What headline, value proposition, and target-role keywords to add to the top of the resume.
-- experience: Which specific achievements to reframe with metrics, and which JD terms to weave into bullets.
-- skills:     Exactly which skills from the missing list to add, and how to group them for ATS parsing.
+- experience: Which existing achievements to reframe, and which JD terms the candidate's existing work already supports.
+- skills:     Which missing skills to add ONLY if the candidate genuinely has them (phrase it as "If you have experience with X, add it"), and how to group skills for ATS parsing. Never tell the candidate to list a skill they may not have.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 TASK 5 — rewritten_resume (clean Markdown)
@@ -252,8 +256,8 @@ Rewrite the FULL resume in clean, ATS-friendly Markdown:
 - Use **bold** ONLY for job titles and company names
 - All bullet points start with -  followed by a space
 - Every bullet must start with a STRONG action verb (Led, Built, Designed, Automated, Reduced, etc.)
-- Add quantified metrics where truthful (e.g. "reduced load time by 40%")
-- Weave in 3–5 of the missing keywords naturally where truthful
+- Keep every metric from the original resume; NEVER invent numbers, percentages, team sizes, or user counts
+- TRUTHFULNESS (most important rule): use ONLY the skills, tools, technologies, employers, projects, and achievements stated in the original resume. Never add a missing keyword to the summary, a bullet, or the skills list. You may reword, reorder, and use the JD's spelling for something the resume already says (e.g. "unit tests with Jest" → "automated unit tests with Jest")
 - NEVER use literal \\n or \\t escape sequences — use real newlines
 - Preserve ALL original dates, company names, school names, and GPAs exactly
 - Keep the rewritten resume under 700 words
@@ -293,15 +297,25 @@ Based on the candidate's resume (not only this job description), list 3–6 job 
           responseMimeType: "application/json",
           responseSchema: {
             type: "OBJECT",
+            // Keywords first, so the score and rewrite are written after the
+            // model has committed to what the resume actually contains.
+            propertyOrdering: ["matched_evidence", "missing_keywords", "ats_score", "section_feedback", "rewritten_resume", "matching_roles"],
             properties: {
               ats_score: {
                 type: "INTEGER",
                 description: "ATS compatibility score between 0 and 100"
               },
-              matched_keywords: {
+              matched_evidence: {
                 type: "ARRAY",
-                items: { type: "STRING" },
-                description: "Key skills, concepts, or tools matching the job description"
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    keyword: { type: "STRING", description: "JD keyword, in the JD's spelling" },
+                    resume_quote: { type: "STRING", description: "Exact words copied from the candidate resume that show this keyword" }
+                  },
+                  required: ["keyword", "resume_quote"]
+                },
+                description: "JD keywords present in the original resume, each with a verbatim resume quote"
               },
               missing_keywords: {
                 type: "ARRAY",
@@ -336,7 +350,7 @@ Based on the candidate's resume (not only this job description), list 3–6 job 
                 }
               }
             },
-            required: ["ats_score", "matched_keywords", "missing_keywords", "section_feedback", "rewritten_resume", "matching_roles"]
+            required: ["ats_score", "matched_evidence", "missing_keywords", "section_feedback", "rewritten_resume", "matching_roles"]
           }
         }
       }),
@@ -373,9 +387,25 @@ Based on the candidate's resume (not only this job description), list 3–6 job 
       });
     }
 
+    // ── Keyword verification ────────────────────────────────────────────────
+    // Keep only matches the model backed with text from the uploaded resume;
+    // the rest move to missing_keywords.
+    const verified = verifyKeywordMatches(
+      resume_text,
+      parsedResult.matched_evidence,
+      parsedResult.missing_keywords,
+    );
+    if (verified.rejected.length > 0) {
+      console.warn(`Dropped unverified keyword matches: ${verified.rejected.join(", ")}`);
+    }
+    parsedResult.matched_keywords = verified.matched;
+    parsedResult.missing_keywords = verified.missing;
+    delete parsedResult.matched_evidence;
+
     // ── Score validation & correction ───────────────────────────────────────
     // Cross-check AI score against actual keyword math. If the AI score drifts
-    // more than 18 points from what the data supports, recalculate from keywords.
+    // more than 18 points from what the data supports, or the AI counted
+    // matches that failed verification, recalculate from keywords.
     {
       const matched = Array.isArray(parsedResult.matched_keywords) ? parsedResult.matched_keywords.length : 0;
       const missing = Array.isArray(parsedResult.missing_keywords) ? parsedResult.missing_keywords.length : 0;
@@ -394,7 +424,10 @@ Based on the candidate's resume (not only this job description), list 3–6 job 
         const aiScore = typeof parsedResult.ats_score === "number" ? parsedResult.ats_score : 0;
         const drift = Math.abs(aiScore - derivedScore);
 
-        if (drift > 18 || aiScore < 0 || aiScore > 100) {
+        if (verified.rejected.length > 0) {
+          // The AI's score counted skills the resume does not have: use keyword math alone.
+          parsedResult.ats_score = derivedScore;
+        } else if (drift > 18 || aiScore < 0 || aiScore > 100) {
           console.warn(
             `Score drift detected: AI said ${aiScore}, keyword math says ${derivedScore} ` +
             `(matched=${matched}, total=${total}, ratio=${keywordRatio.toFixed(1)}%). Correcting.`
@@ -425,6 +458,14 @@ Based on the candidate's resume (not only this job description), list 3–6 job 
       // Normalise literal \n in rewritten_resume (defensive)
       if (typeof parsedResult.rewritten_resume === "string") {
         parsedResult.rewritten_resume = parsedResult.rewritten_resume.replace(/\\n/g, "\n");
+        const introduced = findIntroducedKeywords(
+          resume_text,
+          parsedResult.rewritten_resume,
+          parsedResult.missing_keywords,
+        );
+        if (introduced.length > 0) {
+          console.warn(`Rewrite mentions skills absent from the original resume: ${introduced.join(", ")}`);
+        }
       }
     }
 
